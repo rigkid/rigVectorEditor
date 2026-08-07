@@ -1,0 +1,138 @@
+#pragma once
+
+#include <glm/glm.hpp>
+#include <cstdint>
+#include <string>
+#include "CPaintLibrary.h"
+#include "CPathEditSelection.h"
+#include "CPaths.h"
+
+namespace rigkit {
+namespace pathEdit {
+
+/** @brief Translate every command point (and bezier controls) of one path. */
+bool translatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& delta);
+
+/**
+ * @brief Scale every command point (and bezier controls) about @p originMm.
+ * @param sx Scale on X (negative reflects).
+ * @param sy Scale on Y (negative reflects).
+ */
+bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float sx, float sy);
+
+/**
+ * @brief Rotate every command point (and bezier controls) about @p originMm.
+ * @param radians Counter-clockwise angle in radians.
+ */
+bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float radians);
+
+/** @brief Erase one path and keep parallel arrays aligned. */
+bool deletePath(ecs::CPaths& bag, int pathIndex);
+
+/** @brief Nudge MoveTo/LineTo/curve endpoint (+ controls for that command). */
+bool nudgeCommand(ecs::CPaths& bag, int pathIndex, int commandIndex, const glm::vec2& delta);
+
+/** @brief Clear all paths on a bag. */
+void clearPaths(ecs::CPaths& bag);
+
+/**
+ * @brief Nearest path/command to a paper-space point (mm).
+ * @param outCommandIndex Optional; set to nearest MoveTo/LineTo/curve endpoint.
+ * @return Path index, or -1 if none within @p maxDistMm.
+ */
+int pickNearest(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm,
+				int* outCommandIndex = nullptr);
+
+/**
+ * @brief Prefer endpoint / cubic controls, then segment, within @p maxDistMm.
+ * @param includeTravels When false, skip paths marked travel (pen-up).
+ * @return true when a hit was found; fills out indices and part.
+ */
+bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& outPath,
+			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels = true);
+
+/**
+ * @brief Drag the current hit: endpoint moves relative handles; C1/C2 move alone.
+ * @param mirrorHandles When dragging a control, also mirror the opposite handle.
+ */
+bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPart part,
+			 const glm::vec2& delta, bool mirrorHandles = false);
+
+/** @brief Convert LineTo at @p commandIndex to CubicTo with mirrored thirds handles. */
+bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/** @brief Strip cubic handles: CubicTo/QuadTo become LineTo at the same endpoint. */
+bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/** @brief Toggle Corner ↔ Smooth at the selected command. */
+bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/**
+ * @brief Insert an anchor on the segment ending at @p commandIndex (t in 0..1).
+ * @return New command index, or -1 on failure.
+ */
+int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t);
+
+/** @brief Delete one command (not the sole MoveTo); keep parallel path arrays. */
+bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/**
+ * @brief Start a new stroked path with MoveTo at @p mm.
+ * @return New path index, or -1 on failure.
+ */
+int beginPath(ecs::CPaths& bag, const glm::vec2& mm);
+
+/** @brief Append LineTo on an open path. */
+bool appendLineTo(ecs::CPaths& bag, int pathIndex, const glm::vec2& mm);
+
+/**
+ * @brief Append CubicTo: handles from @p c1/@p c2, end at @p end.
+ * @details Typical pen-drag: c1 = end - drag, c2 = end + drag (or mirrored).
+ */
+bool appendCubicTo(ecs::CPaths& bag, int pathIndex, const glm::vec2& c1, const glm::vec2& c2,
+				   const glm::vec2& end);
+
+/** @brief Append Close and snap current point to the path's MoveTo. */
+bool closePath(ecs::CPaths& bag, int pathIndex);
+
+/** @brief First MoveTo of the path, or false if none. */
+bool pathStartPoint(const ecs::CPaths& bag, int pathIndex, glm::vec2& out);
+
+/** @brief Ensure parallel paint arrays cover @p pathIndex. */
+bool ensurePathPaintSlots(ecs::CPaths& bag, int pathIndex);
+
+bool setPathFilled(ecs::CPaths& bag, int pathIndex, bool filled);
+bool setPathStroked(ecs::CPaths& bag, int pathIndex, bool stroked);
+bool setPathFillColor(ecs::CPaths& bag, int pathIndex, const glm::vec4& rgba);
+bool setPathStrokeColor(ecs::CPaths& bag, int pathIndex, const glm::vec4& rgba);
+bool setPathStrokeWidth(ecs::CPaths& bag, int pathIndex, float widthMm);
+
+/**
+ * @brief Set a uniform depth offset (mm) on every anchor of a path.
+ * @details Positive lifts toward tool-up. Clears to empty when all zeros.
+ */
+bool setPathDepth(ecs::CPaths& bag, int pathIndex, float depthMm);
+
+/**
+ * @brief Set depth offset at one command anchor (skips Close).
+ * @param commandIndex Index into path.commands (Close commands are ignored).
+ */
+bool setAnchorDepth(ecs::CPaths& bag, int pathIndex, int commandIndex, float depthMm);
+
+/** @brief Depth at a command anchor, or 0 if unset / Close. */
+float anchorDepth(const ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/** @brief Assign library gradient (−1 = solid from pathColors). */
+bool setPathFillPaint(ecs::CPaths& bag, int pathIndex, int32_t paintIndex);
+bool setPathStrokePaint(ecs::CPaths& bag, int pathIndex, int32_t paintIndex);
+
+/** @brief Append a 2-stop linear gradient; returns index. */
+int addLinearGradient(ecs::CPaintLibrary& lib, const std::string& name, const glm::vec4& a,
+					  const glm::vec4& b, float angleDeg = 0.f);
+
+/** @brief Append a 2-stop radial gradient; returns index. */
+int addRadialGradient(ecs::CPaintLibrary& lib, const std::string& name, const glm::vec4& a,
+					  const glm::vec4& b);
+
+} // namespace pathEdit
+} // namespace rigkit
