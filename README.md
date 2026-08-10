@@ -10,8 +10,10 @@ CODE pack: mutate `CPaths` in place.
 |---------|------|
 | `PathEditOps` | translate / delete / nudge, pickHit / moveHit, corner↔smooth, pen draw |
 | `TextOutlineOps` | UTF-8 → filled outlines via **stb_truetype** |
-| `PathBooleanOps` | Pathfinder Unite / MinusFront / Intersect / Exclude via **Clipper2** |
+| `PathBooleanOps` | Pathfinder Shape Modes + Divide / Trim / Merge / Crop / Outline / MinusBack via **Clipper2** |
+| `PathAlignOps` | Align L/R/T/B/HCenter/VCenter + distribute H/V to a frame (selection or artboard) |
 | `SoftMaskOps` | CPU soft-mask coverage helpers for preview |
+| `CurveEditor` | Freehand ImCurveEdit for `CCurve` / `rig.anim.curve` (link target `rigVectorEditorCurve`) |
 
 Selection lives in **rigPlotComponent** (`CPathEditSelection`, including `pathIndices` multi-select).
 
@@ -20,6 +22,7 @@ Selection lives in **rigPlotComponent** (`CPathEditSelection`, including `pathIn
 - `bezier_edit_smoke`
 - `text_outline_smoke` (needs `packs/rigImGui/fonts/Roboto-Regular.ttf`)
 - `path_boolean_smoke`
+- `path_align_smoke`
 
 ## Third-party
 
@@ -27,7 +30,7 @@ See [NOTICE](NOTICE). Clipper2 is Boost-1.0; stb_truetype is public domain / MIT
 
 ## Deferred
 
-Live text component, font catalog, SVG `<text>` import, curve-fit after boolean, Divide/Trim/Merge/Crop, FBO compositor masks.
+Live text component, font catalog, SVG `<text>` import, curve-fit after boolean, FBO compositor masks.
 
 ## Hero
 

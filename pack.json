@@ -5,11 +5,16 @@
   "version": "0.1.0",
   "author": "Rigkid",
   "license": "MIT Rigkid Contributors",
-  "description": "Edit CPaths anchors (translate / delete / nudge). CODE ONLY.",
+  "description": "Edit CPaths anchors + freehand rig.anim.curve editor (ImCurveEdit). CODE ONLY.",
   "dependencies": [
     {
       "name": "rigPlotComponent",
       "url": "https://github.com/rigkid/rigPlotComponent.git",
+      "ref": "main"
+    },
+    {
+      "name": "rigComponent",
+      "url": "https://github.com/rigkid/rigComponent.git",
       "ref": "main"
     }
   ],
