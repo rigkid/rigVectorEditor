@@ -35,29 +35,69 @@ float polyArea(const std::vector<glm::vec2>& poly) {
 	return static_cast<float>(std::abs(a) * 0.5);
 }
 
-} // namespace
-
-int main() {
-	rigkit::ecs::CPaths bag;
-	appendRect(bag, 0.f, 0.f, 40.f, 30.f);
-	appendRect(bag, 20.f, 10.f, 60.f, 40.f);
-
-	if (!rigkit::pathEdit::applyPathBoolean(bag, {0, 1}, rigkit::pathEdit::PathBooleanOp::Unite)) {
-		std::printf("path_boolean_smoke FAIL unite\n");
-		return 1;
-	}
-	if (bag.paths.empty() || bag.paths.size() > 2) {
-		std::printf("path_boolean_smoke FAIL path count %zu\n", bag.paths.size());
-		return 1;
-	}
-
+float bagArea(const rigkit::ecs::CPaths& bag) {
 	float area = 0.f;
 	for (const auto& path : bag.paths) {
 		area += polyArea(rigkit::plot::flattenPath(path, 0.25f));
 	}
-	// Two 40x30 rects overlapping 20x20 → union ~2000
-	if (area < 1800.f || area > 2200.f) {
-		std::printf("path_boolean_smoke FAIL area=%.2f\n", area);
+	return area;
+}
+
+bool runOp(const char* name, rigkit::pathEdit::PathBooleanOp op, size_t minPaths) {
+	rigkit::ecs::CPaths bag;
+	appendRect(bag, 0.f, 0.f, 40.f, 30.f);
+	appendRect(bag, 20.f, 10.f, 60.f, 40.f);
+	if (!rigkit::pathEdit::applyPathBoolean(bag, {0, 1}, op)) {
+		std::printf("path_boolean_smoke FAIL %s apply\n", name);
+		return false;
+	}
+	if (bag.paths.size() < minPaths) {
+		std::printf("path_boolean_smoke FAIL %s path count %zu (want >= %zu)\n", name,
+					bag.paths.size(), minPaths);
+		return false;
+	}
+	return true;
+}
+
+} // namespace
+
+int main() {
+	{
+		rigkit::ecs::CPaths bag;
+		appendRect(bag, 0.f, 0.f, 40.f, 30.f);
+		appendRect(bag, 20.f, 10.f, 60.f, 40.f);
+		if (!rigkit::pathEdit::applyPathBoolean(bag, {0, 1},
+												rigkit::pathEdit::PathBooleanOp::Unite)) {
+			std::printf("path_boolean_smoke FAIL unite\n");
+			return 1;
+		}
+		if (bag.paths.empty() || bag.paths.size() > 2) {
+			std::printf("path_boolean_smoke FAIL path count %zu\n", bag.paths.size());
+			return 1;
+		}
+		const float area = bagArea(bag);
+		if (area < 1800.f || area > 2200.f) {
+			std::printf("path_boolean_smoke FAIL area=%.2f\n", area);
+			return 1;
+		}
+	}
+
+	if (!runOp("minusBack", rigkit::pathEdit::PathBooleanOp::MinusBack, 1)) {
+		return 1;
+	}
+	if (!runOp("divide", rigkit::pathEdit::PathBooleanOp::Divide, 2)) {
+		return 1;
+	}
+	if (!runOp("trim", rigkit::pathEdit::PathBooleanOp::Trim, 1)) {
+		return 1;
+	}
+	if (!runOp("merge", rigkit::pathEdit::PathBooleanOp::Merge, 1)) {
+		return 1;
+	}
+	if (!runOp("crop", rigkit::pathEdit::PathBooleanOp::Crop, 1)) {
+		return 1;
+	}
+	if (!runOp("outline", rigkit::pathEdit::PathBooleanOp::Outline, 2)) {
 		return 1;
 	}
 
@@ -75,7 +115,6 @@ int main() {
 		std::printf("path_boolean_smoke FAIL pointInPolygon\n");
 		return 1;
 	}
-	// Interior samples of the small rect (outline verts alone can sit on edges).
 	std::vector<glm::vec2> content;
 	for (float y = 42.f; y <= 58.f; y += 4.f) {
 		for (float x = 42.f; x <= 58.f; x += 4.f) {
@@ -93,7 +132,6 @@ int main() {
 		return 1;
 	}
 
-	std::printf("path_boolean_smoke OK paths=%zu area=%.1f cov=%.2f\n", bag.paths.size(), area,
-				cov);
+	std::printf("path_boolean_smoke OK (shape+pathfinders+mask)\n");
 	return 0;
 }

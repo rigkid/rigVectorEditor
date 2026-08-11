@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "clipper2/clipper.h"
 
@@ -81,21 +82,6 @@ PathD polyToPathD(const std::vector<glm::vec2>& poly) {
 	return out;
 }
 
-ClipType toClipType(PathBooleanOp op) {
-	switch (op) {
-	case PathBooleanOp::Unite:
-		return ClipType::Union;
-	case PathBooleanOp::MinusFront:
-		return ClipType::Difference;
-	case PathBooleanOp::Intersect:
-		return ClipType::Intersection;
-	case PathBooleanOp::Exclude:
-		return ClipType::Xor;
-	}
-	return ClipType::Union;
-}
-
-/** All closed contours of a (possibly compound) path as Clipper rings. */
 PathsD pathContoursD(const ecs::CPath& path, float flattenTolMm) {
 	PathsD out;
 	for (const auto& contour : plot::flattenPathContours(path, flattenTolMm)) {
@@ -107,11 +93,6 @@ PathsD pathContoursD(const ecs::CPath& path, float flattenTolMm) {
 	return out;
 }
 
-/**
- * Contours normalized to NonZero semantics. EvenOdd paths get a self-union
- * under EvenOdd first, so their same-winding counters survive the boolean
- * (which always clips NonZero).
- */
 PathsD normalizedContoursD(const ecs::CPaths& bag, int index, float flattenTolMm) {
 	PathsD rings = pathContoursD(bag.paths[static_cast<size_t>(index)], flattenTolMm);
 	if (!bag.isEvenOdd(static_cast<size_t>(index)) || rings.size() < 2) {
@@ -126,7 +107,6 @@ PathsD normalizedContoursD(const ecs::CPaths& bag, int index, float flattenTolMm
 	return solved;
 }
 
-/** One compound CPath from an outer ring plus its hole rings (counters survive). */
 int appendCompoundPath(ecs::CPaths& bag, const std::vector<const PathD*>& rings,
 					   const PaintSnap& paint) {
 	ecs::CPath path;
@@ -159,7 +139,6 @@ int appendCompoundPath(ecs::CPaths& bag, const std::vector<const PathD*>& rings,
 	return idx;
 }
 
-/** Walk a PolyTree: each outer + its holes become one compound path; recurse islands. */
 void emitTreePolys(const Clipper2Lib::PolyPathD& outer, ecs::CPaths& bag, const PaintSnap& paint,
 				   int& written) {
 	std::vector<const PathD*> rings;
@@ -177,6 +156,262 @@ void emitTreePolys(const Clipper2Lib::PolyPathD& outer, ecs::CPaths& bag, const 
 	}
 }
 
+int emitTree(const Clipper2Lib::PolyTreeD& tree, ecs::CPaths& bag, const PaintSnap& paint) {
+	int written = 0;
+	for (const auto& outer : tree) {
+		emitTreePolys(*outer, bag, paint, written);
+	}
+	return written;
+}
+
+bool booleanTree(const PathsD& subjects, const PathsD& clips, ClipType type,
+				 Clipper2Lib::PolyTreeD& tree) {
+	if (subjects.empty()) {
+		return false;
+	}
+	Clipper2Lib::ClipperD clipper(3);
+	clipper.AddSubject(subjects);
+	if (!clips.empty()) {
+		clipper.AddClip(clips);
+	}
+	tree.Clear();
+	return clipper.Execute(type, FillRule::NonZero, tree) && tree.Count() > 0;
+}
+
+PathsD booleanPaths(const PathsD& subjects, const PathsD& clips, ClipType type) {
+	PathsD out;
+	if (subjects.empty()) {
+		return out;
+	}
+	Clipper2Lib::ClipperD clipper(3);
+	clipper.AddSubject(subjects);
+	if (!clips.empty()) {
+		clipper.AddClip(clips);
+	}
+	clipper.Execute(type, FillRule::NonZero, out);
+	return out;
+}
+
+PathsD unionPaths(const PathsD& a, const PathsD& b) {
+	if (a.empty()) {
+		return b;
+	}
+	if (b.empty()) {
+		return a;
+	}
+	return booleanPaths(a, b, ClipType::Union);
+}
+
+void deleteIndices(ecs::CPaths& bag, std::vector<int> doomed) {
+	std::sort(doomed.begin(), doomed.end(), std::greater<int>());
+	doomed.erase(std::unique(doomed.begin(), doomed.end()), doomed.end());
+	for (int i : doomed) {
+		deletePath(bag, i);
+	}
+}
+
+bool emitPathsFlat(ecs::CPaths& bag, const PathsD& paths, const PaintSnap& paint) {
+	int written = 0;
+	for (const auto& ring : paths) {
+		if (ring.size() < 3) {
+			continue;
+		}
+		const PathD* ptr = &ring;
+		if (appendCompoundPath(bag, {ptr}, paint) >= 0) {
+			++written;
+		}
+	}
+	return written > 0;
+}
+
+bool shapeMode(ecs::CPaths& bag, const std::vector<int>& indices, PathBooleanOp op,
+			   float flattenTolMm) {
+	const bool minusBack = op == PathBooleanOp::MinusBack;
+	const int subjectIdx = minusBack ? indices.back() : indices.front();
+	const PaintSnap paint = snapPaint(bag, minusBack ? indices.front() : subjectIdx);
+
+	PathsD subjects = normalizedContoursD(bag, subjectIdx, flattenTolMm);
+	PathsD clips;
+	for (int idx : indices) {
+		if (idx == subjectIdx) {
+			continue;
+		}
+		auto rings = normalizedContoursD(bag, idx, flattenTolMm);
+		clips.insert(clips.end(), std::make_move_iterator(rings.begin()),
+					 std::make_move_iterator(rings.end()));
+	}
+	if (subjects.empty() || clips.empty()) {
+		return false;
+	}
+
+	ClipType type = ClipType::Union;
+	switch (op) {
+	case PathBooleanOp::Unite:
+		type = ClipType::Union;
+		break;
+	case PathBooleanOp::MinusFront:
+	case PathBooleanOp::MinusBack:
+		type = ClipType::Difference;
+		break;
+	case PathBooleanOp::Intersect:
+		type = ClipType::Intersection;
+		break;
+	case PathBooleanOp::Exclude:
+		type = ClipType::Xor;
+		break;
+	default:
+		return false;
+	}
+
+	Clipper2Lib::PolyTreeD tree;
+	if (!booleanTree(subjects, clips, type, tree)) {
+		if (op == PathBooleanOp::Unite) {
+			PathsD all = subjects;
+			all.insert(all.end(), clips.begin(), clips.end());
+			Clipper2Lib::ClipperD retry(3);
+			retry.AddSubject(all);
+			tree.Clear();
+			if (!retry.Execute(ClipType::Union, FillRule::NonZero, tree) || tree.Count() == 0) {
+				return false;
+			}
+		} else {
+			return false;
+		}
+	}
+
+	deleteIndices(bag, indices);
+	return emitTree(tree, bag, paint) > 0;
+}
+
+/** Split existing faces by a cutter; returns non-empty pieces. */
+std::vector<PathsD> splitFacesBy(const std::vector<PathsD>& faces, const PathsD& cutter) {
+	std::vector<PathsD> next;
+	if (cutter.empty()) {
+		return faces;
+	}
+	PathsD covered;
+	for (const auto& face : faces) {
+		if (face.empty()) {
+			continue;
+		}
+		PathsD outside = booleanPaths(face, cutter, ClipType::Difference);
+		PathsD inside = booleanPaths(face, cutter, ClipType::Intersection);
+		if (!outside.empty()) {
+			next.push_back(std::move(outside));
+		}
+		if (!inside.empty()) {
+			next.push_back(std::move(inside));
+			covered = unionPaths(covered, face);
+		}
+	}
+	PathsD novel = booleanPaths(cutter, covered, ClipType::Difference);
+	if (!novel.empty()) {
+		next.push_back(std::move(novel));
+	}
+	if (faces.empty() && !cutter.empty()) {
+		next.push_back(cutter);
+	}
+	return next;
+}
+
+bool divideLike(ecs::CPaths& bag, const std::vector<int>& indices, float flattenTolMm,
+				const PaintSnap& paint) {
+	std::vector<PathsD> faces;
+	for (int idx : indices) {
+		PathsD rings = normalizedContoursD(bag, idx, flattenTolMm);
+		if (rings.empty()) {
+			continue;
+		}
+		if (faces.empty()) {
+			faces.push_back(std::move(rings));
+		} else {
+			faces = splitFacesBy(faces, rings);
+		}
+	}
+	if (faces.empty()) {
+		return false;
+	}
+	deleteIndices(bag, indices);
+	int written = 0;
+	for (const auto& face : faces) {
+		if (emitPathsFlat(bag, face, paint)) {
+			++written;
+		}
+	}
+	return written > 0;
+}
+
+bool trimMerge(ecs::CPaths& bag, const std::vector<int>& indices, float flattenTolMm,
+			   const PaintSnap& paint, bool mergeAfter) {
+	// Selection order: first = back, last = front. Keep visible part of each
+	// path (path − union of all more-front peers).
+	std::vector<PathsD> kept;
+	for (size_t i = 0; i < indices.size(); ++i) {
+		PathsD self = normalizedContoursD(bag, indices[i], flattenTolMm);
+		if (self.empty()) {
+			continue;
+		}
+		PathsD front;
+		for (size_t j = i + 1; j < indices.size(); ++j) {
+			auto rings = normalizedContoursD(bag, indices[j], flattenTolMm);
+			front = unionPaths(front, rings);
+		}
+		PathsD visible =
+			front.empty() ? self : booleanPaths(self, front, ClipType::Difference);
+		if (!visible.empty()) {
+			kept.push_back(std::move(visible));
+		}
+	}
+	if (kept.empty()) {
+		return false;
+	}
+	deleteIndices(bag, indices);
+	if (mergeAfter) {
+		PathsD merged;
+		for (auto& k : kept) {
+			merged = unionPaths(merged, k);
+		}
+		Clipper2Lib::PolyTreeD tree;
+		Clipper2Lib::ClipperD clipper(3);
+		clipper.AddSubject(merged);
+		if (!clipper.Execute(ClipType::Union, FillRule::NonZero, tree) || tree.Count() == 0) {
+			return emitPathsFlat(bag, merged, paint);
+		}
+		return emitTree(tree, bag, paint) > 0;
+	}
+	int written = 0;
+	for (const auto& k : kept) {
+		if (emitPathsFlat(bag, k, paint)) {
+			++written;
+		}
+	}
+	return written > 0;
+}
+
+bool cropOp(ecs::CPaths& bag, const std::vector<int>& indices, float flattenTolMm) {
+	const int top = indices.back();
+	const PaintSnap paint = snapPaint(bag, indices.front());
+	PathsD mask = normalizedContoursD(bag, top, flattenTolMm);
+	if (mask.empty()) {
+		return false;
+	}
+	PathsD subjects;
+	for (size_t i = 0; i + 1 < indices.size(); ++i) {
+		auto rings = normalizedContoursD(bag, indices[i], flattenTolMm);
+		subjects.insert(subjects.end(), std::make_move_iterator(rings.begin()),
+						std::make_move_iterator(rings.end()));
+	}
+	if (subjects.empty()) {
+		return false;
+	}
+	Clipper2Lib::PolyTreeD tree;
+	if (!booleanTree(subjects, mask, ClipType::Intersection, tree)) {
+		return false;
+	}
+	deleteIndices(bag, indices);
+	return emitTree(tree, bag, paint) > 0;
+}
+
 } // namespace
 
 bool applyPathBoolean(ecs::CPaths& bag, const std::vector<int>& indices, PathBooleanOp op,
@@ -192,52 +427,24 @@ bool applyPathBoolean(ecs::CPaths& bag, const std::vector<int>& indices, PathBoo
 
 	const PaintSnap paint = snapPaint(bag, indices.front());
 
-	// Compound inputs keep each subpath as its own ring; NonZero matches how
-	// fills present (SVG default), so letter counters survive the boolean.
-	PathsD subjects = normalizedContoursD(bag, indices[0], flattenTolMm);
-	PathsD clips;
-	for (size_t k = 1; k < indices.size(); ++k) {
-		auto rings = normalizedContoursD(bag, indices[k], flattenTolMm);
-		clips.insert(clips.end(), std::make_move_iterator(rings.begin()),
-					 std::make_move_iterator(rings.end()));
+	switch (op) {
+	case PathBooleanOp::Unite:
+	case PathBooleanOp::MinusFront:
+	case PathBooleanOp::Intersect:
+	case PathBooleanOp::Exclude:
+	case PathBooleanOp::MinusBack:
+		return shapeMode(bag, indices, op, flattenTolMm);
+	case PathBooleanOp::Divide:
+	case PathBooleanOp::Outline:
+		return divideLike(bag, indices, flattenTolMm, paint);
+	case PathBooleanOp::Trim:
+		return trimMerge(bag, indices, flattenTolMm, paint, false);
+	case PathBooleanOp::Merge:
+		return trimMerge(bag, indices, flattenTolMm, paint, true);
+	case PathBooleanOp::Crop:
+		return cropOp(bag, indices, flattenTolMm);
 	}
-	if (subjects.empty() || clips.empty()) {
-		return false;
-	}
-
-	Clipper2Lib::ClipperD clipper(3);
-	clipper.AddSubject(subjects);
-	clipper.AddClip(clips);
-	Clipper2Lib::PolyTreeD tree;
-	if (!clipper.Execute(toClipType(op), FillRule::NonZero, tree)) {
-		return false;
-	}
-	if (tree.Count() == 0 && op == PathBooleanOp::Unite) {
-		PathsD all = subjects;
-		all.insert(all.end(), clips.begin(), clips.end());
-		Clipper2Lib::ClipperD retry(3);
-		retry.AddSubject(all);
-		tree.Clear();
-		if (!retry.Execute(ClipType::Union, FillRule::NonZero, tree)) {
-			return false;
-		}
-	}
-	if (tree.Count() == 0) {
-		return false;
-	}
-
-	std::vector<int> doomed = indices;
-	std::sort(doomed.begin(), doomed.end(), std::greater<int>());
-	doomed.erase(std::unique(doomed.begin(), doomed.end()), doomed.end());
-	for (int i : doomed) {
-		deletePath(bag, i);
-	}
-
-	int written = 0;
-	for (const auto& outer : tree) {
-		emitTreePolys(*outer, bag, paint, written);
-	}
-	return written > 0;
+	return false;
 }
 
 } // namespace pathEdit

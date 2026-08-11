@@ -86,8 +86,8 @@ int beginPath(ecs::CPaths& bag, const glm::vec2& mm);
 bool appendLineTo(ecs::CPaths& bag, int pathIndex, const glm::vec2& mm);
 
 /**
- * @brief Append CubicTo: handles from @p c1/@p c2, end at @p end.
- * @details Typical pen-drag: c1 = end - drag, c2 = end + drag (or mirrored).
+ * @brief Append CubicTo: SVG controls @p c1/@p c2, end at @p end.
+ * @details `c1` is outgoing from the previous point; `c2` is incoming at @p end.
  */
 bool appendCubicTo(ecs::CPaths& bag, int pathIndex, const glm::vec2& c1, const glm::vec2& c2,
 				   const glm::vec2& end);

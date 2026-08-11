@@ -5,8 +5,8 @@
 namespace rigkit {
 
 rigVectorEditor::rigVectorEditor() : IPack("rigVectorEditor") {
-	setDescription("Edit CPaths (translate / delete / nudge)");
-	addDependency("rigPlotComponent");
+	
+
 }
 
 bool rigVectorEditor::init() {
