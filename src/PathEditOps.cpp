@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
+#include "PathEllipticArc.h"
 
 namespace rigkit {
 namespace pathEdit {
@@ -110,6 +112,25 @@ float distToCubic2(const glm::vec2& p, const glm::vec2& p0, const glm::vec2& c1,
 	return best;
 }
 
+float distToArc2(const glm::vec2& p, const glm::vec2& start, const ecs::CPath::Command& cmd,
+				 float& outT) {
+	std::vector<glm::vec2> pts;
+	pts.push_back(start);
+	path::flatten(path::fromCommand(start, cmd), 0.35f, pts);
+	float best = dist2(p, start);
+	outT = 0.f;
+	const float n = pts.size() > 1 ? static_cast<float>(pts.size() - 1) : 1.f;
+	for (size_t i = 1; i < pts.size(); ++i) {
+		float tSeg = 0.f;
+		const float d = distToSegment2(p, pts[i - 1], pts[i], tSeg);
+		if (d < best) {
+			best = d;
+			outT = (static_cast<float>(i - 1) + tSeg) / n;
+		}
+	}
+	return best;
+}
+
 } // namespace
 
 bool translatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& delta) {
@@ -147,6 +168,9 @@ bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float
 		if (c.type == ecs::CPath::Cmd::CubicTo) {
 			scalePt(c.c2);
 		}
+		if (c.type == ecs::CPath::Cmd::ArcTo) {
+			path::applyLinear(c, sx, 0.f, 0.f, sy);
+		}
 	}
 	return true;
 }
@@ -176,6 +200,9 @@ bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, floa
 		}
 		if (cmd.type == ecs::CPath::Cmd::CubicTo) {
 			rotatePt(cmd.c2);
+		}
+		if (cmd.type == ecs::CPath::Cmd::ArcTo) {
+			path::applyLinear(cmd, c, s, -s, c);
 		}
 	}
 	return true;
@@ -298,6 +325,8 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 				const glm::vec2 c1 = p0 + (2.f / 3.f) * (c.c1 - p0);
 				const glm::vec2 c2 = c.p + (2.f / 3.f) * (c.c1 - c.p);
 				d2 = distToCubic2(mm, p0, c1, c2, c.p, t);
+			} else if (c.type == ecs::CPath::Cmd::ArcTo) {
+				d2 = distToArc2(mm, p0, c, t);
 			}
 			if (d2 <= bestD2) {
 				bestD2 = d2;
@@ -370,6 +399,17 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (c.type == ecs::CPath::Cmd::CubicTo) {
 		return true;
 	}
+	if (c.type == ecs::CPath::Cmd::ArcTo) {
+		ecs::CPath cubics;
+		path::appendCubics(path::fromCommand(prevEndpoint(path, commandIndex), c), cubics);
+		if (cubics.commands.empty()) {
+			return false;
+		}
+		path.commands.erase(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex));
+		path.commands.insert(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex),
+							 cubics.commands.begin(), cubics.commands.end());
+		return true;
+	}
 	const glm::vec2 p0 = prevEndpoint(path, commandIndex);
 	const glm::vec2 p1 = c.p;
 	c.type = ecs::CPath::Cmd::CubicTo;
@@ -387,12 +427,17 @@ bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 		return false;
 	}
 	auto& c = path.commands[static_cast<size_t>(commandIndex)];
-	if (c.type != ecs::CPath::Cmd::CubicTo && c.type != ecs::CPath::Cmd::QuadTo) {
+	if (c.type != ecs::CPath::Cmd::CubicTo && c.type != ecs::CPath::Cmd::QuadTo &&
+		c.type != ecs::CPath::Cmd::ArcTo) {
 		return c.type == ecs::CPath::Cmd::LineTo;
 	}
 	c.type = ecs::CPath::Cmd::LineTo;
 	c.c1 = {};
 	c.c2 = {};
+	c.radii = {};
+	c.xRotDeg = 0.f;
+	c.largeArc = false;
+	c.sweep = false;
 	return true;
 }
 
@@ -459,6 +504,13 @@ int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) 
 		right.p = c.p;
 		right.c1 = b1;
 		right.c2 = b2;
+	} else if (c.type == ecs::CPath::Cmd::ArcTo) {
+		path::EllipticArc a0, a1;
+		if (!path::split(path::fromCommand(p0, c), t, a0, a1)) {
+			return -1;
+		}
+		left = path::makeArcTo(a0.end, a0.rx, a0.ry, a0.xRotDeg, a0.largeArc, a0.sweep);
+		right = path::makeArcTo(a1.end, a1.rx, a1.ry, a1.xRotDeg, a1.largeArc, a1.sweep);
 	} else {
 		return -1;
 	}
