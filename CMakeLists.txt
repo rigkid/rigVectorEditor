@@ -12,6 +12,17 @@ if(NOT TARGET rigPlotComponent)
 	endif()
 endif()
 
+if(NOT TARGET rigComponent)
+	if(DEFINED RIGKIT_ROOT AND NOT RIGKIT_ROOT STREQUAL "")
+		set(_rigComponent_dir "${RIGKIT_ROOT}/packs/rigComponent")
+	else()
+		set(_rigComponent_dir "${CMAKE_SOURCE_DIR}/packs/rigComponent")
+	endif()
+	if(EXISTS "${_rigComponent_dir}/CMakeLists.txt")
+		add_subdirectory("${_rigComponent_dir}" "${CMAKE_BINARY_DIR}/packs/rigComponent")
+	endif()
+endif()
+
 set(_CLIPPER_SRC
 	${CMAKE_CURRENT_LIST_DIR}/third_party/Clipper2/src/clipper.engine.cpp
 	${CMAKE_CURRENT_LIST_DIR}/third_party/Clipper2/src/clipper.offset.cpp
@@ -31,6 +42,8 @@ add_library(${PACK_NAME} STATIC
 	src/SoftMaskOps.h
 	src/PathFillRegions.cpp
 	src/PathFillRegions.h
+	src/DocMeshes.cpp
+	src/DocMeshes.h
 	${_CLIPPER_SRC}
 )
 
@@ -41,6 +54,9 @@ endif()
 target_link_libraries(${PACK_NAME} PUBLIC rigkit)
 if(TARGET rigPlotComponent)
 	target_link_libraries(${PACK_NAME} PUBLIC rigPlotComponent)
+endif()
+if(TARGET rigComponent)
+	target_link_libraries(${PACK_NAME} PUBLIC rigComponent)
 endif()
 target_include_directories(${PACK_NAME} PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
@@ -54,17 +70,6 @@ target_include_directories(${PACK_NAME} PRIVATE
 
 # Freehand `rig.anim.curve` editor (ImCurveEdit). Separate target so path smokes
 # stay ImGui-free; UI packs link `rigVectorEditorCurve`.
-if(NOT TARGET rigComponent)
-	if(DEFINED RIGKIT_ROOT AND NOT RIGKIT_ROOT STREQUAL "")
-		set(_rigComponent_dir "${RIGKIT_ROOT}/packs/rigComponent")
-	else()
-		set(_rigComponent_dir "${CMAKE_SOURCE_DIR}/packs/rigComponent")
-	endif()
-	if(EXISTS "${_rigComponent_dir}/CMakeLists.txt")
-		add_subdirectory("${_rigComponent_dir}" "${CMAKE_BINARY_DIR}/packs/rigComponent")
-	endif()
-endif()
-
 set(_IMGUI_DIR "")
 if(DEFINED RIGKIT_ROOT AND EXISTS "${RIGKIT_ROOT}/packs/rigImGui/third_party/imgui/imgui.h")
 	set(_IMGUI_DIR "${RIGKIT_ROOT}/packs/rigImGui/third_party")
