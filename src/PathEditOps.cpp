@@ -1,4 +1,5 @@
 #include "PathEditOps.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -597,7 +598,7 @@ bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 }
 
 void ensurePaintSlot(ecs::CPaths& bag, size_t index) {
-	// Grow only — never clobber existing fill/stroke (Properties calls this every frame).
+	// Grow only - never clobber existing fill/stroke (Properties calls this every frame).
 	if (bag.pathFilled.size() <= index) {
 		bag.pathFilled.resize(index + 1, 0);
 	}

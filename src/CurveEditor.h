@@ -1,8 +1,7 @@
 #pragma once
 
-#include "CCurve.h"
-
 #include <imgui.h>
+#include "CCurve.h"
 
 namespace rigkit {
 namespace vector_edit {

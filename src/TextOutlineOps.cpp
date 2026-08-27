@@ -1,5 +1,4 @@
 #include "TextOutlineOps.h"
-#include "PathEditOps.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +9,7 @@
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #include "stb_truetype.h"
+#include "PathEditOps.h"
 
 namespace rigkit {
 namespace pathEdit {
@@ -118,7 +118,7 @@ int appendGlyphContours(ecs::CPaths& out, stbtt_fontinfo& font, int glyph, float
 			}
 			cur = p;
 		} else if (v.type == STBTT_vcurve) {
-			// Quad: control (cx,cy), end (x,y) → cubic for CPath
+			// Quad: control (cx,cy), end (x,y) to cubic for CPath
 			const glm::vec2 q{origin.x + static_cast<float>(v.cx) * scale,
 							  origin.y - static_cast<float>(v.cy) * scale};
 			if (pathIndex >= 0) {

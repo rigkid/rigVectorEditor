@@ -26,7 +26,7 @@ enum class PathBooleanOp : int {
 
 /**
  * @brief Boolean over selected path indices; replaces operands with result paths.
- * @details Flattens curves → Clipper2 → closed LineTo + Close paths.
+ * @details Flattens curves to Clipper2 to closed LineTo + Close paths.
  * Paint inherits from the first operand (or last for MinusBack / Crop mask).
  * Requires @p indices.size() >= 2.
  * @return true when at least one result path was written.

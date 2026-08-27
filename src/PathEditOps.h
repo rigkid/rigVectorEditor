@@ -1,8 +1,9 @@
 #pragma once
 
-#include <glm/glm.hpp>
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <string>
+
 #include "CPaintLibrary.h"
 #include "CPathEditSelection.h"
 #include "CPaths.h"
@@ -64,7 +65,7 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
 /** @brief Strip cubic handles: CubicTo/QuadTo become LineTo at the same endpoint. */
 bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
-/** @brief Toggle Corner ↔ Smooth at the selected command. */
+/** @brief Toggle Corner  <->  Smooth at the selected command. */
 bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
 /**

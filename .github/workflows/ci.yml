@@ -7,7 +7,7 @@ on:
 
 # Private RigKit host + sibling packs need org/repo secret RIGKIT_CI_TOKEN
 # (PAT with Contents:read on rigkid/rigkit and in-org pack remotes).
-# This pack has no solo hero â€” gate via the plotter family hero.
+# This pack has no solo hero - gate via the plotter family hero.
 env:
   PACK: rigVectorEditor
   HERO_PACK: rigPlotter

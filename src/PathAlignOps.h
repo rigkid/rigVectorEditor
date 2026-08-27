@@ -2,9 +2,10 @@
 
 #include <glm/glm.hpp>
 #include <vector>
+
+#include "ecs/MEcs.h"
 #include "CPathEditSelection.h"
 #include "CPaths.h"
-#include "ecs/MEcs.h"
 
 namespace rigkit {
 namespace pathEdit {

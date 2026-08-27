@@ -1,7 +1,7 @@
 #pragma once
 
-#include <glm/glm.hpp>
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <vector>
 #include "CPath.h"
 
@@ -10,16 +10,16 @@ namespace pathEdit {
 
 /** @brief Fill rule for compound path regions (matches SVG / TTF intent). */
 enum class PathFillRule : uint8_t {
-	NonZero = 0, ///< Winding — default for SVG and TrueType counters
+	NonZero = 0, ///< Winding - default for SVG and TrueType counters
 	EvenOdd = 1
 };
 
 /**
  * @brief Resolve a (possibly compound) path to paint-ready outer polygons.
  * @details Clipper2 Union under @p rule, then keep only positive-area rings.
- * Hole rings (negative area) are omitted — counters stay empty, not
+ * Hole rings (negative area) are omitted - counters stay empty, not
  * paper-punched. Prefer NonZero for text glyphs and SVG default fill-rule.
- * @warning Painting these outers directly covers counters — a hole ring is
+ * @warning Painting these outers directly covers counters - a hole ring is
  * *inside* its outer. Renderers must use fillMesh(), which triangulates
  * outer-with-holes so counters stay transparent.
  */

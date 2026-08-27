@@ -1,8 +1,9 @@
 #pragma once
 
-#include <glm/glm.hpp>
 #include <cstdint>
+#include <glm/glm.hpp>
 #include <vector>
+
 #include "CPath.h"
 #include "CPaths.h"
 #include "CPlotLayer.h"

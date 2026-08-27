@@ -91,7 +91,7 @@ if(TARGET rigComponent AND NOT _IMGUI_DIR STREQUAL "")
 	)
 	message(STATUS "Configured pack: ${PACK_NAME} (+ rigVectorEditorCurve)")
 else()
-	message(STATUS "Configured pack: ${PACK_NAME} (vector path edit; CurveEditor skipped — need rigComponent + rigImGui/third_party)")
+	message(STATUS "Configured pack: ${PACK_NAME} (vector path edit; CurveEditor skipped - need rigComponent + rigImGui/third_party)")
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/bezier_edit_smoke.cpp")

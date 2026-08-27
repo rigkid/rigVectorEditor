@@ -1,12 +1,12 @@
 #include "PathBooleanOps.h"
+
+#include "clipper2/clipper.h"
 #include "PathEditOps.h"
 #include "PathFlatten.h"
 
 #include <algorithm>
 #include <cmath>
 #include <utility>
-
-#include "clipper2/clipper.h"
 
 namespace rigkit {
 namespace pathEdit {

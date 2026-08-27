@@ -1,8 +1,8 @@
 #include "PathFillRegions.h"
-#include "PathFlatten.h"
 
 #include "clipper2/clipper.h"
 #include "earcut.hpp"
+#include "PathFlatten.h"
 
 #include <array>
 
@@ -103,7 +103,7 @@ std::vector<std::vector<glm::vec2>> fillRegions(const ecs::CPath& path, float fl
 	}
 	PathsD solved = Clipper2Lib::Union(subjects, toClipperRule(rule), 3);
 	for (const auto& poly : solved) {
-		// Clipper: positive Area = outer, negative = hole. Only paint outers —
+		// Clipper: positive Area = outer, negative = hole. Only paint outers  - 
 		// holes stay transparent (real counters), never filled or paper-punched.
 		if (Clipper2Lib::Area(poly) <= 0.0) {
 			continue;

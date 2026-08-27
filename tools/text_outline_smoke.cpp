@@ -17,7 +17,7 @@ int main() {
 
 	rigkit::ecs::CPaths bag;
 	const int n = rigkit::pathEdit::makeTextOutlines(font, 24.f, "Ag", {0.f, 40.f}, bag);
-	// One compound path per glyph — "Ag" = 2 paths (not one path per contour).
+	// One compound path per glyph - "Ag" = 2 paths (not one path per contour).
 	if (n != 2 || bag.paths.size() != 2) {
 		std::printf("text_outline_smoke FAIL outlines n=%d paths=%zu (want 2 glyphs) font=%s\n", n,
 					bag.paths.size(), font);
@@ -52,7 +52,7 @@ int main() {
 		return 1;
 	}
 
-	// Explicit winding: outer CCW square, hole CW — NonZero must leave the hole empty.
+	// Explicit winding: outer CCW square, hole CW - NonZero must leave the hole empty.
 	{
 		using Cmd = rigkit::ecs::CPath::Cmd;
 		rigkit::ecs::CPath donut;
@@ -108,7 +108,7 @@ int main() {
 		}
 	}
 
-	// EvenOdd: both rings wound the same way — NonZero fills solid, EvenOdd
+	// EvenOdd: both rings wound the same way - NonZero fills solid, EvenOdd
 	// must still open the hole (this is what fill-rule="evenodd" relies on).
 	{
 		using Cmd = rigkit::ecs::CPath::Cmd;

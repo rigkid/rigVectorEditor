@@ -1,8 +1,9 @@
 #pragma once
 
-#include <glm/glm.hpp>
 #include <cstddef>
+#include <glm/glm.hpp>
 #include <string>
+
 #include "CPaths.h"
 #include "CTexts.h"
 #include "PathBounds.h"

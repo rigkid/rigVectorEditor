@@ -1,6 +1,7 @@
 #include "rigVectorEditor.h"
-#include "core/pack/PackRegistry.h"
+
 #include <spdlog/spdlog.h>
+#include "core/pack/PackRegistry.h"
 
 namespace rigkit {
 

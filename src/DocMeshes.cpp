@@ -1,29 +1,29 @@
 #include "DocMeshes.h"
 
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
-#include <utility>
-#include <vector>
-
 #include "CPaintLibrary.h"
 #include "CPaths.h"
 #include "PathFillRegions.h"
 #include "PathFlatten.h"
 #include "rig/create.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
 namespace rigkit {
 namespace pathEdit {
 namespace {
 
-/// Flatten tolerance in document units — curve facets stay under a pixel at
+/// Flatten tolerance in document units - curve facets stay under a pixel at
 /// typical fit scales.
 constexpr float kFlattenTol = 0.08f;
-/// Boundary fringe width in output pixels — hides raw triangle edges the same
+/// Boundary fringe width in output pixels - hides raw triangle edges the same
 /// way the editor artboard does.
 constexpr float kFringeWidth = 1.2f;
 
-/// Gradients resolve to an average solid — preview fidelity, not paint fidelity.
+/// Gradients resolve to an average solid - preview fidelity, not paint fidelity.
 glm::vec4 samplePaint(const ecs::CPaintLibrary& lib, int32_t idx, const glm::vec4& solid) {
 	if (idx < 0 || idx >= static_cast<int32_t>(lib.gradients.size())) {
 		return solid;
@@ -114,7 +114,7 @@ void parentIfMade(MEcs& reg, entt::entity child, entt::entity root) {
 	}
 }
 
-/// Fill triangles straight into a CMesh — no rig::makeMesh, because its
+/// Fill triangles straight into a CMesh - no rig::makeMesh, because its
 /// meshFinishFaces pass welds coplanar triangles into one n-gon face and
 /// re-fans it, which floods the counters (holes) of compound paths. The
 /// earcut output must stay exactly as authored.
@@ -151,7 +151,7 @@ entt::entity makeDocMeshes(MEcs& reg, const plot::ParsedPathDoc& doc, float scal
 	// The CMesh present view walks entities in reverse creation order, so
 	// create back to front: last document path first, and per path stroke,
 	// fringe, fill. On screen that paints fill, then fringe, then stroke per
-	// path, front paths over back ones — document paint order.
+	// path, front paths over back ones - document paint order.
 	for (size_t li = doc.layers.size(); li-- > 0;) {
 		const auto& layer = doc.layers[li];
 		const auto& bag = layer.paths;

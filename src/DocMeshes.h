@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "ParsedPathDoc.h"
 #include "ecs/MEcs.h"
+#include "ParsedPathDoc.h"
 
 namespace rigkit {
 namespace pathEdit {
@@ -11,11 +11,11 @@ namespace pathEdit {
 /**
  * @brief Bake a vector doc into presentable mesh entities.
  * @details One root group with one child per drawable piece, all plain
- * `CTransform` + `CMesh` + `CDrawStyle` — the normal rigSystems present path
+ * `CTransform` + `CMesh` + `CDrawStyle` - the normal rigSystems present path
  * draws them; this pack adds no system. Per path, in document paint order:
  * the filled interior (earcut triangles via fillMesh), a thin boundary fringe
  * that hides raw triangle edges, then flattened stroke segments.
- * Gradient paints resolve to an average solid — good enough for preview;
+ * Gradient paints resolve to an average solid - good enough for preview;
  * true gradient fills stay with the editor packs.
  * @param scale Document-unit multiplier baked into positions and stroke
  * widths. Compute it from the doc bounds and your target size, then place the

@@ -89,7 +89,7 @@ int main() {
 		return 1;
 	}
 
-	// scalePath about origin: unit square → 2x in X about (0,0)
+	// scalePath about origin: unit square to 2x in X about (0,0)
 	{
 		rigkit::ecs::CPaths scaleBag;
 		rigkit::ecs::CPath sq;
@@ -110,7 +110,7 @@ int main() {
 		}
 	}
 
-	// rotatePath 90° CCW about origin: (10,0) → (0,10)
+	// rotatePath 90° CCW about origin: (10,0) to (0,10)
 	{
 		rigkit::ecs::CPaths rotBag;
 		rigkit::ecs::CPath line;

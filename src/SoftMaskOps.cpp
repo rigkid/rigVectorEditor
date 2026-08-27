@@ -1,4 +1,5 @@
 #include "SoftMaskOps.h"
+
 #include "PathEditOps.h"
 #include "PathFlatten.h"
 
@@ -38,7 +39,7 @@ std::vector<glm::vec2> filterPolylineByMask(const std::vector<glm::vec2>& conten
 			out.push_back(p);
 			haveRun = true;
 		} else if (haveRun) {
-			// Break continuity: duplicate last kept as a gap marker by inserting NaN? Skip — drop
+			// Break continuity: duplicate last kept as a gap marker by inserting NaN? Skip - drop
 			// isolated segments by restarting when we next keep. Callers treat gaps as new runs if
 			// we insert a sentinel; for line mesh we just skip outside points (soft fade).
 			haveRun = false;
