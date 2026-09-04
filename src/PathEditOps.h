@@ -53,19 +53,38 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels = true);
 
 /**
- * @brief Drag the current hit: endpoint moves relative handles; C1/C2 move alone.
- * @param mirrorHandles When dragging a control, also mirror the opposite handle.
+ * @brief Drag the current hit: endpoint carries its own handles; C1/C2 move alone.
+ * @details Endpoint drags move the anchor plus the handles attached to it -
+ * this segment's c2 and the next segment's c1 (never c.c1, which hangs off the
+ * previous anchor). On closed contours the coincident MoveTo / last-endpoint
+ * twin moves too.
+ * @param mirrorHandles Keep the shared anchor smooth: rotate the neighboring
+ * segment's paired handle collinear across that anchor, preserving its length
+ * (c1 pairs with the previous segment's c2; c2 with the next segment's c1;
+ * wraps on closed contours).
+ * @param snapAngle45 Constrain a dragged C1/C2 handle to the nearest
+ * 45-degree ray from its anchor, keeping length (Shift in the editor).
+ * Mirroring follows the snapped direction.
  */
 bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPart part,
-			 const glm::vec2& delta, bool mirrorHandles = false);
+			 const glm::vec2& delta, bool mirrorHandles = false, bool snapAngle45 = false);
 
-/** @brief Convert LineTo at @p commandIndex to CubicTo with mirrored thirds handles. */
+/**
+ * @brief Smooth the anchor at @p commandIndex: collinear handles through it.
+ * @details Touches only the anchor's own handles - this segment's c2 and the
+ * next segment's c1 (same topology as moveHit). Neighbor segments convert to
+ * cubics shape-preserving when needed; wraps on closed contours.
+ */
 bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
-/** @brief Strip cubic handles: CubicTo/QuadTo become LineTo at the same endpoint. */
+/**
+ * @brief Corner the anchor at @p commandIndex: retract its two handles onto it.
+ * @details Only the anchor's own handles (this segment's c2, next segment's
+ * c1); the neighbor anchors keep theirs.
+ */
 bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
-/** @brief Toggle Corner  <->  Smooth at the selected command. */
+/** @brief Toggle Corner <-> Smooth at the anchor (double-click in the editor). */
 bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
 /**
@@ -76,6 +95,12 @@ int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t);
 
 /** @brief Delete one command (not the sole MoveTo); keep parallel path arrays. */
 bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/**
+ * @brief Append a copy of a path with its per-path style (Ctrl-drag duplicate).
+ * @return New path index, or -1 on failure.
+ */
+int duplicatePath(ecs::CPaths& bag, int pathIndex);
 
 /**
  * @brief Start a new stroked path with MoveTo at @p mm.

@@ -43,6 +43,16 @@ struct FillMesh {
 FillMesh fillMesh(const ecs::CPath& path, float flattenTolMm = 0.5f,
 				  PathFillRule rule = PathFillRule::NonZero);
 
+/**
+ * @brief Paint-ready triangle mesh for the SVG stroke of a path.
+ * @details Offsets every contour by half of @p widthMm with Clipper2 (SVG
+ * defaults: miter joins, limit 4, butt caps; closed contours band both sides),
+ * unions the bands and triangulates like fillMesh(). This is real stroke
+ * geometry - self-crossings and joins render like an SVG viewer, not like a
+ * chain of per-segment quads.
+ */
+FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm = 0.5f);
+
 /** @brief EvenOdd fill regions (legacy name). Prefer fillRegions(..., EvenOdd). */
 inline std::vector<std::vector<glm::vec2>> evenOddFillRegions(const ecs::CPath& path,
 															  float flattenTolMm = 0.5f) {

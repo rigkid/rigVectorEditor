@@ -38,6 +38,8 @@ add_library(${PACK_NAME} STATIC
 	src/TextOutlineOps.h
 	src/PathBooleanOps.cpp
 	src/PathBooleanOps.h
+	src/PathOffsetOps.cpp
+	src/PathOffsetOps.h
 	src/SoftMaskOps.cpp
 	src/SoftMaskOps.h
 	src/PathFillRegions.cpp

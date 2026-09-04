@@ -134,18 +134,18 @@ int appendGlyphContours(ecs::CPaths& out, stbtt_fontinfo& font, int glyph, float
 
 } // namespace
 
-int makeTextOutlines(const std::string& fontPath, float sizeMm, const std::string& utf8,
-					 const glm::vec2& baselineMm, ecs::CPaths& out) {
+int makeTextOutlines(const std::string& fontPath, float size, const std::string& utf8,
+					 const glm::vec2& baseline, ecs::CPaths& out) {
 	ecs::TextItem item;
 	item.text = utf8;
-	item.sizeMm = sizeMm;
-	item.baselineMm = baselineMm;
+	item.size = size;
+	item.baseline = baseline;
 	item.rgba = {0.f, 0.f, 0.f, 1.f};
 	return shapeText(fontPath, item, out);
 }
 
 int shapeText(const std::string& fontPath, const ecs::TextItem& item, ecs::CPaths& out) {
-	if (fontPath.empty() || item.text.empty() || item.sizeMm <= 0.f) {
+	if (fontPath.empty() || item.text.empty() || item.size <= 0.f) {
 		return 0;
 	}
 	std::vector<unsigned char> bytes;
@@ -157,9 +157,9 @@ int shapeText(const std::string& fontPath, const ecs::TextItem& item, ecs::CPath
 		return 0;
 	}
 
-	const float scale = stbtt_ScaleForPixelHeight(&font, item.sizeMm);
-	float penX = item.baselineMm.x;
-	const float penY = item.baselineMm.y;
+	const float scale = stbtt_ScaleForPixelHeight(&font, item.size);
+	float penX = item.baseline.x;
+	const float penY = item.baseline.y;
 	int total = 0;
 	const char* p = item.text.c_str();
 	const char* end = p + item.text.size();
@@ -188,7 +188,7 @@ int shapeText(const std::string& fontPath, const ecs::TextItem& item, ecs::CPath
 
 plot::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& item) {
 	plot::PathBounds b;
-	if (fontPath.empty() || item.sizeMm <= 0.f) {
+	if (fontPath.empty() || item.size <= 0.f) {
 		return b;
 	}
 	std::vector<unsigned char> bytes;
@@ -200,7 +200,7 @@ plot::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& i
 		return b;
 	}
 
-	const float scale = stbtt_ScaleForPixelHeight(&font, item.sizeMm);
+	const float scale = stbtt_ScaleForPixelHeight(&font, item.size);
 	int ascent = 0, descent = 0, lineGap = 0;
 	stbtt_GetFontVMetrics(&font, &ascent, &descent, &lineGap);
 	(void)lineGap;
@@ -227,11 +227,11 @@ plot::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& i
 	}
 
 	// Empty string: caret-sized box so click-to-place stays hittable.
-	const float width = std::max(advance, item.sizeMm * 0.15f);
-	const float top = item.baselineMm.y - static_cast<float>(ascent) * scale;
-	const float bottom = item.baselineMm.y - static_cast<float>(descent) * scale;
-	b.minX = item.baselineMm.x;
-	b.maxX = item.baselineMm.x + width;
+	const float width = std::max(advance, item.size * 0.15f);
+	const float top = item.baseline.y - static_cast<float>(ascent) * scale;
+	const float bottom = item.baseline.y - static_cast<float>(descent) * scale;
+	b.minX = item.baseline.x;
+	b.maxX = item.baseline.x + width;
 	b.minY = std::min(top, bottom);
 	b.maxY = std::max(top, bottom);
 	b.empty = false;
@@ -239,7 +239,7 @@ plot::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& i
 }
 
 float caretAdvanceMm(const std::string& fontPath, const ecs::TextItem& item, size_t caretByte) {
-	if (fontPath.empty() || item.sizeMm <= 0.f || caretByte == 0) {
+	if (fontPath.empty() || item.size <= 0.f || caretByte == 0) {
 		return 0.f;
 	}
 	std::vector<unsigned char> bytes;
@@ -250,7 +250,7 @@ float caretAdvanceMm(const std::string& fontPath, const ecs::TextItem& item, siz
 	if (!stbtt_InitFont(&font, bytes.data(), stbtt_GetFontOffsetForIndex(bytes.data(), 0))) {
 		return 0.f;
 	}
-	const float scale = stbtt_ScaleForPixelHeight(&font, item.sizeMm);
+	const float scale = stbtt_ScaleForPixelHeight(&font, item.size);
 	float advance = 0.f;
 	const char* p = item.text.c_str();
 	const char* end = p + std::min(caretByte, item.text.size());

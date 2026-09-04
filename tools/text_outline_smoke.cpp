@@ -157,8 +157,8 @@ int main() {
 
 	rigkit::ecs::TextItem item;
 	item.text = "Ag";
-	item.sizeMm = 24.f;
-	item.baselineMm = {10.f, 50.f};
+	item.size = 24.f;
+	item.baseline = {10.f, 50.f};
 	const auto bounds = rigkit::pathEdit::measureText(font, item);
 	if (bounds.empty || bounds.maxX <= bounds.minX) {
 		std::printf("text_outline_smoke FAIL measureText\n");

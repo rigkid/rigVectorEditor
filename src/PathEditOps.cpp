@@ -59,10 +59,94 @@ glm::vec2 prevEndpoint(const ecs::CPath& path, int commandIndex) {
 	return {};
 }
 
+bool isSegmentCmd(ecs::CPath::Cmd type) {
+	return type != ecs::CPath::Cmd::MoveTo && type != ecs::CPath::Cmd::Close;
+}
+
+/** @brief First command of the contour containing @p commandIndex (its MoveTo, or 0). */
+int contourBegin(const ecs::CPath& path, int commandIndex) {
+	int b = commandIndex;
+	while (b > 0 && path.commands[static_cast<size_t>(b)].type != ecs::CPath::Cmd::MoveTo) {
+		--b;
+	}
+	return b;
+}
+
+/** @brief Index of the contour's Close, or -1 when the contour is open. */
+int contourClose(const ecs::CPath& path, int commandIndex) {
+	const int n = static_cast<int>(path.commands.size());
+	for (int i = commandIndex; i < n; ++i) {
+		const auto type = path.commands[static_cast<size_t>(i)].type;
+		if (type == ecs::CPath::Cmd::Close) {
+			return i;
+		}
+		if (i > commandIndex && type == ecs::CPath::Cmd::MoveTo) {
+			return -1;
+		}
+	}
+	return -1;
+}
+
+/**
+ * @brief Segment ending at the start anchor of @p commandIndex.
+ * @details On a closed contour the first segment wraps to the last one before Close.
+ * @return Command index, or -1 when the contour is open at that side.
+ */
+int segmentBefore(const ecs::CPath& path, int commandIndex) {
+	if (commandIndex > 0 &&
+		isSegmentCmd(path.commands[static_cast<size_t>(commandIndex - 1)].type)) {
+		return commandIndex - 1;
+	}
+	const int close = contourClose(path, commandIndex);
+	if (close > 0 && isSegmentCmd(path.commands[static_cast<size_t>(close - 1)].type)) {
+		return close - 1;
+	}
+	return -1;
+}
+
+/**
+ * @brief Segment starting at the end anchor of @p commandIndex.
+ * @details On a closed contour the last segment wraps to the first one after MoveTo.
+ * @return Command index, or -1 when the contour is open at that side.
+ */
+int segmentAfter(const ecs::CPath& path, int commandIndex) {
+	const int n = static_cast<int>(path.commands.size());
+	if (commandIndex + 1 >= n) {
+		return -1;
+	}
+	const auto nextType = path.commands[static_cast<size_t>(commandIndex + 1)].type;
+	if (isSegmentCmd(nextType)) {
+		return commandIndex + 1;
+	}
+	if (nextType == ecs::CPath::Cmd::Close) {
+		const int begin = contourBegin(path, commandIndex);
+		const int first =
+			begin + (path.commands[static_cast<size_t>(begin)].type == ecs::CPath::Cmd::MoveTo
+						 ? 1
+						 : 0);
+		if (first < n && isSegmentCmd(path.commands[static_cast<size_t>(first)].type)) {
+			return first;
+		}
+	}
+	return -1;
+}
+
 float dist2(const glm::vec2& a, const glm::vec2& b) {
 	const float dx = a.x - b.x;
 	const float dy = a.y - b.y;
 	return dx * dx + dy * dy;
+}
+
+/** @brief Rotate @p handle around @p anchor onto the nearest 45-degree ray, keeping length. */
+glm::vec2 snapTo45(const glm::vec2& anchor, const glm::vec2& handle) {
+	const glm::vec2 v = handle - anchor;
+	const float len = glm::length(v);
+	if (len < 1e-6f) {
+		return handle;
+	}
+	constexpr float kStep = 0.78539816339f; // pi / 4
+	const float ang = std::round(std::atan2(v.y, v.x) / kStep) * kStep;
+	return anchor + len * glm::vec2{std::cos(ang), std::sin(ang)};
 }
 
 glm::vec2 cubicAt(const glm::vec2& p0, const glm::vec2& c1, const glm::vec2& c2,
@@ -341,7 +425,7 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 }
 
 bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPart part,
-			 const glm::vec2& delta, bool mirrorHandles) {
+			 const glm::vec2& delta, bool mirrorHandles, bool snapAngle45) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
 	}
@@ -357,18 +441,87 @@ bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPar
 		return false;
 	}
 
-	if (part == ecs::PathEditPart::Endpoint || part == ecs::PathEditPart::None ||
-		part == ecs::PathEditPart::Segment) {
+	if (part == ecs::PathEditPart::None || part == ecs::PathEditPart::Segment) {
 		translateCommand(c, delta);
 		return true;
 	}
+	if (part == ecs::PathEditPart::Endpoint) {
+		// The dragged anchor is c.p. Its handles are this segment's c2
+		// (incoming) and the next segment's c1 (outgoing). c.c1 hangs off the
+		// previous anchor and must stay put - same topology as the smooth-pair
+		// mirroring below.
+		const glm::vec2 oldP = c.p;
+		c.p += delta;
+		if (c.type == ecs::CPath::Cmd::CubicTo) {
+			c.c2 += delta;
+		}
+		const int n = static_cast<int>(path.commands.size());
+		const auto nextType = commandIndex + 1 < n
+								  ? path.commands[static_cast<size_t>(commandIndex + 1)].type
+								  : ecs::CPath::Cmd::Close;
+		if (commandIndex + 1 < n && isSegmentCmd(nextType)) {
+			auto& a = path.commands[static_cast<size_t>(commandIndex + 1)];
+			if (a.type == ecs::CPath::Cmd::CubicTo || a.type == ecs::CPath::Cmd::QuadTo) {
+				a.c1 += delta;
+			}
+		} else if (commandIndex + 1 < n && nextType == ecs::CPath::Cmd::Close) {
+			// Closed contour stores the shared anchor twice. When they
+			// coincide, keep the MoveTo twin and its outgoing handle in sync.
+			const int begin = contourBegin(path, commandIndex);
+			auto& m = path.commands[static_cast<size_t>(begin)];
+			if (m.type == ecs::CPath::Cmd::MoveTo && dist2(m.p, oldP) < 1e-8f) {
+				m.p += delta;
+				if (begin + 1 < n) {
+					auto& first = path.commands[static_cast<size_t>(begin + 1)];
+					if (first.type == ecs::CPath::Cmd::CubicTo ||
+						first.type == ecs::CPath::Cmd::QuadTo) {
+						first.c1 += delta;
+					}
+				}
+			}
+		}
+		if (c.type == ecs::CPath::Cmd::MoveTo) {
+			// Dragging the contour start: sync the coincident last endpoint of
+			// a closed contour and its incoming handle.
+			const int close = contourClose(path, commandIndex);
+			if (close > 0) {
+				auto& last = path.commands[static_cast<size_t>(close - 1)];
+				if (isSegmentCmd(last.type) && dist2(last.p, oldP) < 1e-8f) {
+					last.p += delta;
+					if (last.type == ecs::CPath::Cmd::CubicTo) {
+						last.c2 += delta;
+					}
+				}
+			}
+		}
+		return true;
+	}
+	// SVG command order: c1 hangs off the segment's start anchor, c2 off its
+	// end anchor. A smooth pair therefore spans two neighboring segments that
+	// share one anchor - never c1/c2 of the same command.
 	if (part == ecs::PathEditPart::Control1) {
 		if (c.type != ecs::CPath::Cmd::CubicTo && c.type != ecs::CPath::Cmd::QuadTo) {
 			return false;
 		}
 		c.c1 += delta;
-		if (mirrorHandles && c.type == ecs::CPath::Cmd::CubicTo) {
-			c.c2 = c.p - (c.c1 - c.p);
+		const glm::vec2 c1Anchor = prevEndpoint(path, commandIndex);
+		if (snapAngle45) {
+			c.c1 = snapTo45(c1Anchor, c.c1);
+		}
+		if (mirrorHandles) {
+			const int before = segmentBefore(path, commandIndex);
+			if (before >= 0) {
+				auto& b = path.commands[static_cast<size_t>(before)];
+				if (b.type == ecs::CPath::Cmd::CubicTo) {
+					// Illustrator smooth drag: partner stays collinear but
+					// keeps its own length.
+					const glm::vec2 dir = c.c1 - c1Anchor;
+					const float len = glm::length(dir);
+					if (len > 1e-6f) {
+						b.c2 = c1Anchor - dir * (glm::length(b.c2 - c1Anchor) / len);
+					}
+				}
+			}
 		}
 		return true;
 	}
@@ -377,13 +530,103 @@ bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPar
 			return false;
 		}
 		c.c2 += delta;
+		if (snapAngle45) {
+			c.c2 = snapTo45(c.p, c.c2);
+		}
 		if (mirrorHandles) {
-			c.c1 = c.p - (c.c2 - c.p);
+			const int after = segmentAfter(path, commandIndex);
+			if (after >= 0) {
+				auto& a = path.commands[static_cast<size_t>(after)];
+				if (a.type == ecs::CPath::Cmd::CubicTo) {
+					const glm::vec2 dir = c.c2 - c.p;
+					const float len = glm::length(dir);
+					if (len > 1e-6f) {
+						a.c1 = c.p - dir * (glm::length(a.c1 - c.p) / len);
+					}
+				}
+			}
 		}
 		return true;
 	}
 	return false;
 }
+
+namespace {
+
+/**
+ * @brief Convert the segment at @p ci to CubicTo(s) without changing shape.
+ * @details LineTo/QuadTo convert in place; ArcTo expands to several cubics.
+ * @return Index of the cubic that ends at the segment's end anchor, or -1.
+ */
+int toCubicSegment(ecs::CPath& path, int ci) {
+	auto& c = path.commands[static_cast<size_t>(ci)];
+	const glm::vec2 p0 = prevEndpoint(path, ci);
+	switch (c.type) {
+	case ecs::CPath::Cmd::CubicTo:
+		return ci;
+	case ecs::CPath::Cmd::LineTo:
+		c.type = ecs::CPath::Cmd::CubicTo;
+		c.c1 = glm::mix(p0, c.p, 1.f / 3.f);
+		c.c2 = glm::mix(p0, c.p, 2.f / 3.f);
+		return ci;
+	case ecs::CPath::Cmd::QuadTo: {
+		// Degree elevation - the curve stays identical.
+		const glm::vec2 q = c.c1;
+		c.type = ecs::CPath::Cmd::CubicTo;
+		c.c1 = p0 + (2.f / 3.f) * (q - p0);
+		c.c2 = c.p + (2.f / 3.f) * (q - c.p);
+		return ci;
+	}
+	case ecs::CPath::Cmd::ArcTo: {
+		ecs::CPath cubics;
+		path::appendCubics(path::fromCommand(p0, c), cubics);
+		if (cubics.commands.empty()) {
+			return -1;
+		}
+		path.commands.erase(path.commands.begin() + static_cast<std::ptrdiff_t>(ci));
+		path.commands.insert(path.commands.begin() + static_cast<std::ptrdiff_t>(ci),
+							 cubics.commands.begin(), cubics.commands.end());
+		return ci + static_cast<int>(cubics.commands.size()) - 1;
+	}
+	default:
+		return -1;
+	}
+}
+
+/**
+ * @brief Segments meeting at the anchor of @p ci (the command's end point).
+ * @details A MoveTo on a closed contour resolves its coincident twin: incoming
+ * is the last segment before Close. Either side is -1 when the contour is open
+ * there. Same topology as moveHit: the anchor owns this segment's c2 and the
+ * next segment's c1 - never c1 of its own segment.
+ */
+bool anchorSegments(const ecs::CPath& path, int ci, int& inIdx, int& outIdx) {
+	inIdx = -1;
+	outIdx = -1;
+	const int n = static_cast<int>(path.commands.size());
+	const auto& c = path.commands[static_cast<size_t>(ci)];
+	if (c.type == ecs::CPath::Cmd::Close) {
+		return false;
+	}
+	if (c.type == ecs::CPath::Cmd::MoveTo) {
+		if (ci + 1 < n && isSegmentCmd(path.commands[static_cast<size_t>(ci + 1)].type)) {
+			outIdx = ci + 1;
+		}
+		const int close = contourClose(path, ci);
+		if (close > 0) {
+			const auto& last = path.commands[static_cast<size_t>(close - 1)];
+			if (isSegmentCmd(last.type) && dist2(last.p, c.p) < 1e-8f) {
+				inIdx = close - 1;
+			}
+		}
+		return inIdx >= 0 || outIdx >= 0;
+	}
+	inIdx = ci;
+	outIdx = segmentAfter(path, ci);
+	return true;
+}
+
+} // namespace
 
 bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!validPath(bag, pathIndex)) {
@@ -393,29 +636,62 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
-	auto& c = path.commands[static_cast<size_t>(commandIndex)];
-	if (c.type == ecs::CPath::Cmd::Close || c.type == ecs::CPath::Cmd::MoveTo) {
+	int inIdx = -1;
+	int outIdx = -1;
+	if (!anchorSegments(path, commandIndex, inIdx, outIdx)) {
 		return false;
 	}
-	if (c.type == ecs::CPath::Cmd::CubicTo) {
-		return true;
-	}
-	if (c.type == ecs::CPath::Cmd::ArcTo) {
-		ecs::CPath cubics;
-		path::appendCubics(path::fromCommand(prevEndpoint(path, commandIndex), c), cubics);
-		if (cubics.commands.empty()) {
+
+	// Convert the incoming segment first, then re-resolve the outgoing one -
+	// an arc expansion shifts every later index.
+	if (inIdx >= 0) {
+		inIdx = toCubicSegment(path, inIdx);
+		if (inIdx < 0) {
 			return false;
 		}
-		path.commands.erase(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex));
-		path.commands.insert(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex),
-							 cubics.commands.begin(), cubics.commands.end());
-		return true;
+		outIdx = segmentAfter(path, inIdx);
 	}
-	const glm::vec2 p0 = prevEndpoint(path, commandIndex);
-	const glm::vec2 p1 = c.p;
-	c.type = ecs::CPath::Cmd::CubicTo;
-	c.c1 = glm::mix(p0, p1, 1.f / 3.f);
-	c.c2 = glm::mix(p0, p1, 2.f / 3.f);
+	if (outIdx >= 0) {
+		// The handle at our anchor sits on the FIRST cubic of an expansion.
+		const int before = static_cast<int>(path.commands.size());
+		if (toCubicSegment(path, outIdx) < 0) {
+			return false;
+		}
+		const int grew = static_cast<int>(path.commands.size()) - before;
+		if (grew > 0 && outIdx < inIdx) {
+			inIdx += grew; // wrap-around: outgoing sits before incoming
+		}
+	}
+
+	const bool hasIn = inIdx >= 0;
+	const bool hasOut = outIdx >= 0;
+	if (!hasIn && !hasOut) {
+		return false;
+	}
+	const glm::vec2 p = hasIn ? path.commands[static_cast<size_t>(inIdx)].p
+							  : prevEndpoint(path, outIdx);
+	const glm::vec2 pPrev = hasIn ? prevEndpoint(path, inIdx) : p;
+	const glm::vec2 pNext = hasOut ? path.commands[static_cast<size_t>(outIdx)].p : p;
+
+	// Tangent through the anchor: neighbor-to-neighbor chord (the classic
+	// smooth), falling back to the single existing side.
+	glm::vec2 dir = hasIn && hasOut ? pNext - pPrev : (hasIn ? p - pPrev : pNext - p);
+	const float dirLen = glm::length(dir);
+	if (dirLen < 1e-6f) {
+		return false;
+	}
+	dir /= dirLen;
+
+	// Only this anchor's handles move: incoming c2 and outgoing c1. c1 of the
+	// incoming segment and c2 of the outgoing one belong to neighbor anchors.
+	if (hasIn) {
+		path.commands[static_cast<size_t>(inIdx)].c2 =
+			p - dir * (glm::length(p - pPrev) / 3.f);
+	}
+	if (hasOut) {
+		path.commands[static_cast<size_t>(outIdx)].c1 =
+			p + dir * (glm::length(pNext - p) / 3.f);
+	}
 	return true;
 }
 
@@ -427,19 +703,35 @@ bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
-	auto& c = path.commands[static_cast<size_t>(commandIndex)];
-	if (c.type != ecs::CPath::Cmd::CubicTo && c.type != ecs::CPath::Cmd::QuadTo &&
-		c.type != ecs::CPath::Cmd::ArcTo) {
-		return c.type == ecs::CPath::Cmd::LineTo;
+	int inIdx = -1;
+	int outIdx = -1;
+	if (!anchorSegments(path, commandIndex, inIdx, outIdx)) {
+		return false;
 	}
-	c.type = ecs::CPath::Cmd::LineTo;
-	c.c1 = {};
-	c.c2 = {};
-	c.radii = {};
-	c.xRotDeg = 0.f;
-	c.largeArc = false;
-	c.sweep = false;
-	return true;
+
+	bool changed = false;
+	// Retract only this anchor's handles; neighbor anchors keep theirs. Lines
+	// have no handle here; quads/arcs become cubics first so the anchor side
+	// can retract without disturbing the far side.
+	if (inIdx >= 0 && path.commands[static_cast<size_t>(inIdx)].type != ecs::CPath::Cmd::LineTo) {
+		inIdx = toCubicSegment(path, inIdx);
+		if (inIdx >= 0) {
+			auto& cin = path.commands[static_cast<size_t>(inIdx)];
+			cin.c2 = cin.p;
+			changed = true;
+			outIdx = segmentAfter(path, inIdx);
+		}
+	}
+	if (outIdx >= 0 &&
+		path.commands[static_cast<size_t>(outIdx)].type != ecs::CPath::Cmd::LineTo) {
+		const int outLast = toCubicSegment(path, outIdx);
+		if (outLast >= 0) {
+			auto& cout = path.commands[static_cast<size_t>(outIdx)];
+			cout.c1 = prevEndpoint(path, outIdx);
+			changed = true;
+		}
+	}
+	return changed;
 }
 
 bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
@@ -450,11 +742,26 @@ bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
-	const auto type = path.commands[static_cast<size_t>(commandIndex)].type;
-	if (type == ecs::CPath::Cmd::CubicTo || type == ecs::CPath::Cmd::QuadTo) {
-		return setEndpointCorner(bag, pathIndex, commandIndex);
+	int inIdx = -1;
+	int outIdx = -1;
+	if (!anchorSegments(path, commandIndex, inIdx, outIdx)) {
+		return false;
 	}
-	return setEndpointSmooth(bag, pathIndex, commandIndex);
+	const glm::vec2 p = inIdx >= 0 ? path.commands[static_cast<size_t>(inIdx)].p
+								   : path.commands[static_cast<size_t>(commandIndex)].p;
+	bool hasHandle = false;
+	if (inIdx >= 0) {
+		const auto& cin = path.commands[static_cast<size_t>(inIdx)];
+		hasHandle |= cin.type == ecs::CPath::Cmd::QuadTo || cin.type == ecs::CPath::Cmd::ArcTo;
+		hasHandle |= cin.type == ecs::CPath::Cmd::CubicTo && dist2(cin.c2, p) > 1e-8f;
+	}
+	if (outIdx >= 0) {
+		const auto& cout = path.commands[static_cast<size_t>(outIdx)];
+		hasHandle |= cout.type == ecs::CPath::Cmd::QuadTo || cout.type == ecs::CPath::Cmd::ArcTo;
+		hasHandle |= cout.type == ecs::CPath::Cmd::CubicTo && dist2(cout.c1, p) > 1e-8f;
+	}
+	return hasHandle ? setEndpointCorner(bag, pathIndex, commandIndex)
+					 : setEndpointSmooth(bag, pathIndex, commandIndex);
 }
 
 int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) {
@@ -620,6 +927,57 @@ void ensurePaintSlot(ecs::CPaths& bag, size_t index) {
 	if (bag.pathStrokePaint.size() <= index) {
 		bag.pathStrokePaint.resize(index + 1, ecs::kPaintSolid);
 	}
+}
+
+int duplicatePath(ecs::CPaths& bag, int pathIndex) {
+	if (!validPath(bag, pathIndex)) {
+		return -1;
+	}
+	const size_t src = static_cast<size_t>(pathIndex);
+	// Read style through the accessors first - ensurePaintSlot pads with
+	// editor defaults that can differ from the derived missing-slot meaning.
+	const bool filled = bag.isFilled(src);
+	const bool stroked = bag.isStroked(src);
+	const glm::vec4 fillCol =
+		src < bag.pathColors.size() ? bag.pathColors[src] : glm::vec4{0.f, 0.f, 0.f, 1.f};
+	const glm::vec4 strokeCol =
+		src < bag.pathStrokeColors.size() ? bag.pathStrokeColors[src]
+										  : glm::vec4{0.f, 0.f, 0.f, 1.f};
+	const float strokeW = bag.strokeWidth(src, 1.f);
+	const int32_t fillPaint = bag.fillPaint(src);
+	const int32_t strokePaint = bag.strokePaint(src);
+
+	const size_t neu = bag.paths.size();
+	bag.paths.push_back(bag.paths[src]);
+	ensurePaintSlot(bag, neu);
+	bag.pathFilled[neu] = filled ? 1 : 0;
+	bag.pathStroked[neu] = stroked ? 1 : 0;
+	bag.pathColors[neu] = fillCol;
+	bag.pathStrokeColors[neu] = strokeCol;
+	bag.pathStrokeWidths[neu] = strokeW;
+	bag.pathFillPaint[neu] = fillPaint;
+	bag.pathStrokePaint[neu] = strokePaint;
+
+	// Sparse extras: copy only when the source slot exists; pad skipped slots
+	// with the same value a missing slot means.
+	auto copySparse = [src, neu](auto& vec, const auto& missing) {
+		if (src < vec.size()) {
+			if (vec.size() <= neu) {
+				vec.resize(neu + 1, missing);
+			}
+			vec[neu] = vec[src];
+		}
+	};
+	copySparse(bag.pathZOffsets, std::vector<float>{});
+	copySparse(bag.pathTravel, static_cast<uint8_t>(0));
+	copySparse(bag.pathLiteral, static_cast<uint8_t>(0));
+	copySparse(bag.path3d, ecs::CPath3d{});
+	copySparse(bag.pathFilletOutMm, -1.f);
+	copySparse(bag.pathFilletInMm, -1.f);
+	copySparse(bag.pathFillRule, static_cast<uint8_t>(0));
+	copySparse(bag.pathDash, std::vector<float>{});
+	copySparse(bag.pathDashOffset, 0.f);
+	return static_cast<int>(neu);
 }
 
 int beginPath(ecs::CPaths& bag, const glm::vec2& mm) {

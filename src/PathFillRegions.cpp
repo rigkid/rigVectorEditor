@@ -120,6 +120,63 @@ std::vector<std::vector<glm::vec2>> fillRegions(const ecs::CPath& path, float fl
 	return result;
 }
 
+FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
+	FillMesh mesh;
+	if (widthMm <= 0.f) {
+		return mesh;
+	}
+	const auto contours =
+		plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	PathsD closed;
+	PathsD open;
+	for (const auto& c : contours) {
+		if (c.size() < 2) {
+			continue;
+		}
+		const bool isClosed = c.size() >= 4 && glm::length(c.front() - c.back()) < 1e-5f;
+		PathD pd;
+		pd.reserve(c.size());
+		for (const auto& p : c) {
+			pd.emplace_back(p.x, p.y);
+		}
+		if (isClosed) {
+			pd.pop_back(); // Clipper closed paths repeat no point.
+			closed.push_back(std::move(pd));
+		} else {
+			open.push_back(std::move(pd));
+		}
+	}
+
+	// SVG stroke defaults: miter joins with limit 4, butt caps. Closed
+	// contours band both sides of the line (EndType::Joined).
+	const double half = static_cast<double>(widthMm) * 0.5;
+	PathsD bands;
+	if (!closed.empty()) {
+		auto b = Clipper2Lib::InflatePaths(closed, half, Clipper2Lib::JoinType::Miter,
+										   Clipper2Lib::EndType::Joined, 4.0, 3);
+		bands.insert(bands.end(), b.begin(), b.end());
+	}
+	if (!open.empty()) {
+		auto b = Clipper2Lib::InflatePaths(open, half, Clipper2Lib::JoinType::Miter,
+										   Clipper2Lib::EndType::Butt, 4.0, 3);
+		bands.insert(bands.end(), b.begin(), b.end());
+	}
+	if (bands.empty()) {
+		return mesh;
+	}
+
+	Clipper2Lib::ClipperD clipper(3);
+	clipper.AddSubject(bands);
+	Clipper2Lib::PolyTreeD tree;
+	if (!clipper.Execute(Clipper2Lib::ClipType::Union, FillRule::NonZero, tree)) {
+		return mesh;
+	}
+	for (const auto& outer : tree) {
+		emitOuter(*outer, mesh);
+	}
+	return mesh;
+}
+
 FillMesh fillMesh(const ecs::CPath& path, float flattenTolMm, PathFillRule rule) {
 	FillMesh mesh;
 	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);

@@ -14,14 +14,14 @@ namespace pathEdit {
 /**
  * @brief Convert UTF-8 text to filled outline paths via stb_truetype.
  * @param fontPath TrueType / OpenType file.
- * @param sizeMm Em height in millimetres (document units).
+ * @param size Em height in document units.
  * @param utf8 Text to convert (ASCII + common Latin for v1).
- * @param baselineMm Origin of the baseline (left of first glyph).
+ * @param baseline Origin of the baseline (left of first glyph).
  * @param out Appends one compound path per glyph (counters stay holes).
  * @return Number of paths appended, or 0 on failure.
  */
-int makeTextOutlines(const std::string& fontPath, float sizeMm, const std::string& utf8,
-					 const glm::vec2& baselineMm, ecs::CPaths& out);
+int makeTextOutlines(const std::string& fontPath, float size, const std::string& utf8,
+					 const glm::vec2& baseline, ecs::CPaths& out);
 
 /**
  * @brief Shape a live TextItem into filled compound outline paths.
