@@ -121,4 +121,9 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/path_align_smoke.cpp")
 	target_link_libraries(path_align_smoke PRIVATE ${PACK_NAME})
 endif()
 
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/path_offset_smoke.cpp")
+	add_executable(path_offset_smoke "${CMAKE_CURRENT_LIST_DIR}/tools/path_offset_smoke.cpp")
+	target_link_libraries(path_offset_smoke PRIVATE ${PACK_NAME})
+endif()
+
 message(STATUS "Configured pack: ${PACK_NAME} (vector path edit + text + Pathfinder)")

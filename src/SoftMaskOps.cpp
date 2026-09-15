@@ -63,18 +63,18 @@ float maskCoverageRatio(const std::vector<glm::vec2>& content,
 	return static_cast<float>(keep) / static_cast<float>(content.size());
 }
 
-bool resolveLayerMask(const ecs::CPlotLayer& layer, const ecs::CPaths& bag,
+bool resolveLayerMask(const ecs::CCompositePass& pass, const ecs::CPaths& bag,
 					  std::vector<glm::vec2>& outMask, bool& outInvert, float flattenTolMm) {
 	outMask.clear();
-	outInvert = layer.invertMask;
-	if (layer.maskSource != static_cast<int>(ecs::PlotMaskSource::PathIndex)) {
+	outInvert = pass.invertMask;
+	if (pass.maskSource != static_cast<int>(ecs::CompositeMaskSource::PathIndex)) {
 		return false;
 	}
-	if (layer.maskPathIndex < 0 ||
-		layer.maskPathIndex >= static_cast<int>(bag.paths.size())) {
+	if (pass.maskPathIndex < 0 ||
+		pass.maskPathIndex >= static_cast<int>(bag.paths.size())) {
 		return false;
 	}
-	outMask = plot::flattenPath(bag.paths[static_cast<size_t>(layer.maskPathIndex)], flattenTolMm);
+	outMask = plot::flattenPath(bag.paths[static_cast<size_t>(pass.maskPathIndex)], flattenTolMm);
 	return outMask.size() >= 3;
 }
 

@@ -4,9 +4,9 @@
 #include <glm/glm.hpp>
 #include <vector>
 
+#include "CCompositePass.h"
 #include "CPath.h"
 #include "CPaths.h"
-#include "CPlotLayer.h"
 
 namespace rigkit {
 namespace pathEdit {
@@ -29,10 +29,10 @@ float maskCoverageRatio(const std::vector<glm::vec2>& content,
 						const std::vector<glm::vec2>& maskPoly, bool invert);
 
 /**
- * @brief Flatten layer mask path when CPlotLayer has PathIndex mask.
+ * @brief Flatten layer mask path when CCompositePass has PathIndex mask.
  * @return true and filled @p outMask when a usable mask polyline exists.
  */
-bool resolveLayerMask(const ecs::CPlotLayer& layer, const ecs::CPaths& bag,
+bool resolveLayerMask(const ecs::CCompositePass& pass, const ecs::CPaths& bag,
 					  std::vector<glm::vec2>& outMask, bool& outInvert, float flattenTolMm = 0.5f);
 
 /** @brief Append a filled circle path; returns new index or -1. */
