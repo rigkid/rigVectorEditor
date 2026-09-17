@@ -12,6 +12,7 @@ namespace rigkit {
 namespace pathEdit {
 
 /** @brief Translate every command point (and bezier controls) of one path. */
+bool translatePath(ecs::CPath& path, const glm::vec2& delta);
 bool translatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& delta);
 
 /**
@@ -19,18 +20,21 @@ bool translatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& delta);
  * @param sx Scale on X (negative reflects).
  * @param sy Scale on Y (negative reflects).
  */
+bool scalePath(ecs::CPath& path, const glm::vec2& originMm, float sx, float sy);
 bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float sx, float sy);
 
 /**
  * @brief Rotate every command point (and bezier controls) about @p originMm.
  * @param radians Counter-clockwise angle in radians.
  */
+bool rotatePath(ecs::CPath& path, const glm::vec2& originMm, float radians);
 bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float radians);
 
 /** @brief Erase one path and keep parallel arrays aligned. */
 bool deletePath(ecs::CPaths& bag, int pathIndex);
 
 /** @brief Nudge MoveTo/LineTo/curve endpoint (+ controls for that command). */
+bool nudgeCommand(ecs::CPath& path, int commandIndex, const glm::vec2& delta);
 bool nudgeCommand(ecs::CPaths& bag, int pathIndex, int commandIndex, const glm::vec2& delta);
 
 /** @brief Clear all paths on a bag. */
@@ -49,6 +53,8 @@ int pickNearest(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm,
  * @param includeTravels When false, skip paths marked travel (pen-up).
  * @return true when a hit was found; fills out indices and part.
  */
+bool pickHit(const ecs::CPath& path, const glm::vec2& mm, float maxDistMm, int& outCommand,
+			 ecs::PathEditPart& outPart);
 bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& outPath,
 			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels = true);
 
@@ -66,6 +72,8 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
  * 45-degree ray from its anchor, keeping length (Shift in the editor).
  * Mirroring follows the snapped direction.
  */
+bool moveHit(ecs::CPath& path, int commandIndex, ecs::PathEditPart part, const glm::vec2& delta,
+			 bool mirrorHandles = false, bool snapAngle45 = false);
 bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPart part,
 			 const glm::vec2& delta, bool mirrorHandles = false, bool snapAngle45 = false);
 

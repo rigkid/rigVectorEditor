@@ -218,23 +218,24 @@ float distToArc2(const glm::vec2& p, const glm::vec2& start, const ecs::CPath::C
 
 } // namespace
 
-bool translatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& delta) {
-	if (!validPath(bag, pathIndex)) {
-		return false;
-	}
+bool translatePath(ecs::CPath& path, const glm::vec2& delta) {
 	if (delta.x == 0.f && delta.y == 0.f) {
 		return true;
 	}
-	for (auto& c : bag.paths[static_cast<size_t>(pathIndex)].commands) {
+	for (auto& c : path.commands) {
 		translateCommand(c, delta);
 	}
 	return true;
 }
 
-bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float sx, float sy) {
+bool translatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& delta) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
 	}
+	return translatePath(bag.paths[static_cast<size_t>(pathIndex)], delta);
+}
+
+bool scalePath(ecs::CPath& path, const glm::vec2& originMm, float sx, float sy) {
 	if (sx == 1.f && sy == 1.f) {
 		return true;
 	}
@@ -242,7 +243,7 @@ bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float
 		p.x = originMm.x + (p.x - originMm.x) * sx;
 		p.y = originMm.y + (p.y - originMm.y) * sy;
 	};
-	for (auto& c : bag.paths[static_cast<size_t>(pathIndex)].commands) {
+	for (auto& c : path.commands) {
 		if (c.type == ecs::CPath::Cmd::Close) {
 			continue;
 		}
@@ -260,10 +261,14 @@ bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float
 	return true;
 }
 
-bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float radians) {
+bool scalePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float sx, float sy) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
 	}
+	return scalePath(bag.paths[static_cast<size_t>(pathIndex)], originMm, sx, sy);
+}
+
+bool rotatePath(ecs::CPath& path, const glm::vec2& originMm, float radians) {
 	if (radians == 0.f) {
 		return true;
 	}
@@ -275,7 +280,7 @@ bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, floa
 		p.x = originMm.x + dx * c - dy * s;
 		p.y = originMm.y + dx * s + dy * c;
 	};
-	for (auto& cmd : bag.paths[static_cast<size_t>(pathIndex)].commands) {
+	for (auto& cmd : path.commands) {
 		if (cmd.type == ecs::CPath::Cmd::Close) {
 			continue;
 		}
@@ -293,6 +298,13 @@ bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, floa
 	return true;
 }
 
+bool rotatePath(ecs::CPaths& bag, int pathIndex, const glm::vec2& originMm, float radians) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	return rotatePath(bag.paths[static_cast<size_t>(pathIndex)], originMm, radians);
+}
+
 bool deletePath(ecs::CPaths& bag, int pathIndex) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
@@ -303,16 +315,19 @@ bool deletePath(ecs::CPaths& bag, int pathIndex) {
 	return true;
 }
 
+bool nudgeCommand(ecs::CPath& path, int commandIndex, const glm::vec2& delta) {
+	if (!validCmd(path, commandIndex)) {
+		return false;
+	}
+	translateCommand(path.commands[static_cast<size_t>(commandIndex)], delta);
+	return true;
+}
+
 bool nudgeCommand(ecs::CPaths& bag, int pathIndex, int commandIndex, const glm::vec2& delta) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
 	}
-	auto& cmds = bag.paths[static_cast<size_t>(pathIndex)].commands;
-	if (!validCmd(bag.paths[static_cast<size_t>(pathIndex)], commandIndex)) {
-		return false;
-	}
-	translateCommand(cmds[static_cast<size_t>(commandIndex)], delta);
-	return true;
+	return nudgeCommand(bag.paths[static_cast<size_t>(pathIndex)], commandIndex, delta);
 }
 
 void clearPaths(ecs::CPaths& bag) {
@@ -343,6 +358,14 @@ int pickNearest(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm,
 		*outCommandIndex = bestCmd;
 	}
 	return bestPath;
+}
+
+bool pickHit(const ecs::CPath& path, const glm::vec2& mm, float maxDistMm, int& outCommand,
+			 ecs::PathEditPart& outPart) {
+	ecs::CPaths bag;
+	bag.paths.push_back(path);
+	int pathIndex = -1;
+	return pickHit(bag, mm, maxDistMm, pathIndex, outCommand, outPart, true);
 }
 
 bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& outPath,
@@ -424,15 +447,11 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 	return outPart != ecs::PathEditPart::None;
 }
 
-bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPart part,
-			 const glm::vec2& delta, bool mirrorHandles, bool snapAngle45) {
-	if (!validPath(bag, pathIndex)) {
-		return false;
-	}
+bool moveHit(ecs::CPath& path, int commandIndex, ecs::PathEditPart part, const glm::vec2& delta,
+			 bool mirrorHandles, bool snapAngle45) {
 	if (delta.x == 0.f && delta.y == 0.f) {
 		return true;
 	}
-	auto& path = bag.paths[static_cast<size_t>(pathIndex)];
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
@@ -549,6 +568,15 @@ bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPar
 		return true;
 	}
 	return false;
+}
+
+bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPart part,
+			 const glm::vec2& delta, bool mirrorHandles, bool snapAngle45) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	return moveHit(bag.paths[static_cast<size_t>(pathIndex)], commandIndex, part, delta,
+				   mirrorHandles, snapAngle45);
 }
 
 namespace {
