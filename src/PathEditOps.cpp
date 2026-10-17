@@ -121,9 +121,8 @@ int segmentAfter(const ecs::CPath& path, int commandIndex) {
 	if (nextType == ecs::CPath::Cmd::Close) {
 		const int begin = contourBegin(path, commandIndex);
 		const int first =
-			begin + (path.commands[static_cast<size_t>(begin)].type == ecs::CPath::Cmd::MoveTo
-						 ? 1
-						 : 0);
+			begin +
+			(path.commands[static_cast<size_t>(begin)].type == ecs::CPath::Cmd::MoveTo ? 1 : 0);
 		if (first < n && isSegmentCmd(path.commands[static_cast<size_t>(first)].type)) {
 			return first;
 		}
@@ -696,8 +695,8 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!hasIn && !hasOut) {
 		return false;
 	}
-	const glm::vec2 p = hasIn ? path.commands[static_cast<size_t>(inIdx)].p
-							  : prevEndpoint(path, outIdx);
+	const glm::vec2 p =
+		hasIn ? path.commands[static_cast<size_t>(inIdx)].p : prevEndpoint(path, outIdx);
 	const glm::vec2 pPrev = hasIn ? prevEndpoint(path, inIdx) : p;
 	const glm::vec2 pNext = hasOut ? path.commands[static_cast<size_t>(outIdx)].p : p;
 
@@ -713,12 +712,10 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	// Only this anchor's handles move: incoming c2 and outgoing c1. c1 of the
 	// incoming segment and c2 of the outgoing one belong to neighbor anchors.
 	if (hasIn) {
-		path.commands[static_cast<size_t>(inIdx)].c2 =
-			p - dir * (glm::length(p - pPrev) / 3.f);
+		path.commands[static_cast<size_t>(inIdx)].c2 = p - dir * (glm::length(p - pPrev) / 3.f);
 	}
 	if (hasOut) {
-		path.commands[static_cast<size_t>(outIdx)].c1 =
-			p + dir * (glm::length(pNext - p) / 3.f);
+		path.commands[static_cast<size_t>(outIdx)].c1 = p + dir * (glm::length(pNext - p) / 3.f);
 	}
 	return true;
 }
@@ -750,8 +747,7 @@ bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 			outIdx = segmentAfter(path, inIdx);
 		}
 	}
-	if (outIdx >= 0 &&
-		path.commands[static_cast<size_t>(outIdx)].type != ecs::CPath::Cmd::LineTo) {
+	if (outIdx >= 0 && path.commands[static_cast<size_t>(outIdx)].type != ecs::CPath::Cmd::LineTo) {
 		const int outLast = toCubicSegment(path, outIdx);
 		if (outLast >= 0) {
 			auto& cout = path.commands[static_cast<size_t>(outIdx)];
@@ -968,9 +964,8 @@ int duplicatePath(ecs::CPaths& bag, int pathIndex) {
 	const bool stroked = bag.isStroked(src);
 	const glm::vec4 fillCol =
 		src < bag.pathColors.size() ? bag.pathColors[src] : glm::vec4{0.f, 0.f, 0.f, 1.f};
-	const glm::vec4 strokeCol =
-		src < bag.pathStrokeColors.size() ? bag.pathStrokeColors[src]
-										  : glm::vec4{0.f, 0.f, 0.f, 1.f};
+	const glm::vec4 strokeCol = src < bag.pathStrokeColors.size() ? bag.pathStrokeColors[src]
+																  : glm::vec4{0.f, 0.f, 0.f, 1.f};
 	const float strokeW = bag.strokeWidth(src, 1.f);
 	const int32_t fillPaint = bag.fillPaint(src);
 	const int32_t strokePaint = bag.strokePaint(src);

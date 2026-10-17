@@ -1,7 +1,7 @@
 #pragma once
 
-#include <cstdint>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <string>
 
 #include "CPaintLibrary.h"
