@@ -50,6 +50,9 @@ int pickNearest(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm,
 
 /**
  * @brief Prefer endpoint / cubic controls, then segment, within @p maxDistMm.
+ * @details When nothing is within tolerance, the bag overload also tests the
+ * interior of filled paths (topmost first, honoring the fill rule) and
+ * reports `PathEditPart::Fill` with `outCommand` = -1.
  * @param includeTravels When false, skip paths marked travel (pen-up).
  * @return true when a hit was found; fills out indices and part.
  */
@@ -83,6 +86,7 @@ bool moveHit(ecs::CPaths& bag, int pathIndex, int commandIndex, ecs::PathEditPar
  * next segment's c1 (same topology as moveHit). Neighbor segments convert to
  * cubics shape-preserving when needed; wraps on closed contours.
  */
+bool setEndpointSmooth(ecs::CPath& path, int commandIndex);
 bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
 /**
@@ -90,10 +94,18 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
  * @details Only the anchor's own handles (this segment's c2, next segment's
  * c1); the neighbor anchors keep theirs.
  */
+bool setEndpointCorner(ecs::CPath& path, int commandIndex);
 bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
 /** @brief Toggle Corner <-> Smooth at the anchor (double-click in the editor). */
+bool toggleEndpointSmooth(ecs::CPath& path, int commandIndex);
 bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex);
+
+/**
+ * @brief True when the anchor has unretracted handles (smooth, not corner).
+ * @details Same test `toggleEndpointSmooth` uses. Does not write the path.
+ */
+bool endpointIsSmooth(const ecs::CPath& path, int commandIndex);
 
 /**
  * @brief Insert an anchor on the segment ending at @p commandIndex (t in 0..1).
@@ -109,6 +121,12 @@ bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex);
  * @return New path index, or -1 on failure.
  */
 int duplicatePath(ecs::CPaths& bag, int pathIndex);
+
+/**
+ * @brief Swap two paths in draw order, carrying every per-path style slot.
+ * @details Later index paints on top; adjacent swaps move a path up/down the stack.
+ */
+bool swapPaths(ecs::CPaths& bag, int a, int b);
 
 /**
  * @brief Start a new stroked path with MoveTo at @p mm.

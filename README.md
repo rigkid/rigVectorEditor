@@ -13,7 +13,7 @@ CODE pack: mutate `CPaths` in place.
 | `PathBooleanOps` | Pathfinder Shape Modes + Divide / Trim / Merge / Crop / Outline / MinusBack via **Clipper2** |
 | `PathAlignOps` | Align L/R/T/B/HCenter/VCenter + distribute H/V to a frame (selection or artboard) |
 | `SoftMaskOps` | CPU soft-mask coverage helpers for preview |
-| `CurveEditor` | Freehand ImCurveEdit for `CCurve` / `rig.anim.curve` (link target `rigVectorEditorCurve`) |
+| `CurveEditor` | Unit-square editor for `CCurve` / `rig.anim.curve` (linear / smooth / cubic Bezier; link target `rigVectorEditorCurve`) |
 
 Selection lives in **rigPlotComponent** (`CPathEditSelection`, including `pathIndices` multi-select).
 

@@ -5,6 +5,7 @@
 #include <limits>
 #include <vector>
 #include "PathEllipticArc.h"
+#include "PathFlatten.h"
 
 namespace rigkit {
 namespace pathEdit {
@@ -359,6 +360,36 @@ int pickNearest(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm,
 	return bestPath;
 }
 
+namespace {
+
+/// Point-in-fill over the flattened contours; honors the path's fill rule.
+bool pathContainsPoint(const ecs::CPath& path, const glm::vec2& mm, bool evenOdd) {
+	const auto contours = plot::flattenPathContours(path, 0.25f);
+	int winding = 0;
+	int crossings = 0;
+	for (const auto& ring : contours) {
+		const size_t n = ring.size();
+		if (n < 3) {
+			continue;
+		}
+		for (size_t i = 0, j = n - 1; i < n; j = i++) {
+			const glm::vec2& a = ring[j];
+			const glm::vec2& b = ring[i];
+			if ((a.y > mm.y) == (b.y > mm.y)) {
+				continue;
+			}
+			const float x = a.x + (mm.y - a.y) * (b.x - a.x) / (b.y - a.y);
+			if (x > mm.x) {
+				++crossings;
+				winding += (b.y > a.y) ? 1 : -1;
+			}
+		}
+	}
+	return evenOdd ? (crossings & 1) != 0 : winding != 0;
+}
+
+} // namespace
+
 bool pickHit(const ecs::CPath& path, const glm::vec2& mm, float maxDistMm, int& outCommand,
 			 ecs::PathEditPart& outPart) {
 	ecs::CPaths bag;
@@ -443,12 +474,38 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 			}
 		}
 	}
-	return outPart != ecs::PathEditPart::None;
+	if (outPart != ecs::PathEditPart::None) {
+		return true;
+	}
+
+	// Pass 3: interior of filled paths, topmost (highest index) first.
+	// Points and segments keep priority so anchor editing stays precise.
+	for (int pi = static_cast<int>(bag.paths.size()) - 1; pi >= 0; --pi) {
+		if (!bag.isFilled(static_cast<size_t>(pi)) ||
+			(!includeTravels && bag.isTravel(static_cast<size_t>(pi)))) {
+			continue;
+		}
+		if (pathContainsPoint(bag.paths[static_cast<size_t>(pi)], mm,
+							  bag.isEvenOdd(static_cast<size_t>(pi)))) {
+			outPath = pi;
+			outCommand = -1;
+			outPart = ecs::PathEditPart::Fill;
+			return true;
+		}
+	}
+	return false;
 }
 
 bool moveHit(ecs::CPath& path, int commandIndex, ecs::PathEditPart part, const glm::vec2& delta,
 			 bool mirrorHandles, bool snapAngle45) {
 	if (delta.x == 0.f && delta.y == 0.f) {
+		return true;
+	}
+	if (part == ecs::PathEditPart::Fill) {
+		// Fill hits carry no command; drag the whole path.
+		for (auto& cmd : path.commands) {
+			translateCommand(cmd, delta);
+		}
 		return true;
 	}
 	if (!validCmd(path, commandIndex)) {
@@ -655,11 +712,7 @@ bool anchorSegments(const ecs::CPath& path, int ci, int& inIdx, int& outIdx) {
 
 } // namespace
 
-bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
-	if (!validPath(bag, pathIndex)) {
-		return false;
-	}
-	auto& path = bag.paths[static_cast<size_t>(pathIndex)];
+bool setEndpointSmooth(ecs::CPath& path, int commandIndex) {
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
@@ -720,11 +773,14 @@ bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	return true;
 }
 
-bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex) {
+bool setEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
 	}
-	auto& path = bag.paths[static_cast<size_t>(pathIndex)];
+	return setEndpointSmooth(bag.paths[static_cast<size_t>(pathIndex)], commandIndex);
+}
+
+bool setEndpointCorner(ecs::CPath& path, int commandIndex) {
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
@@ -758,11 +814,14 @@ bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	return changed;
 }
 
-bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
+bool setEndpointCorner(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	if (!validPath(bag, pathIndex)) {
 		return false;
 	}
-	auto& path = bag.paths[static_cast<size_t>(pathIndex)];
+	return setEndpointCorner(bag.paths[static_cast<size_t>(pathIndex)], commandIndex);
+}
+
+bool endpointIsSmooth(const ecs::CPath& path, int commandIndex) {
 	if (!validCmd(path, commandIndex)) {
 		return false;
 	}
@@ -773,19 +832,37 @@ bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	}
 	const glm::vec2 p = inIdx >= 0 ? path.commands[static_cast<size_t>(inIdx)].p
 								   : path.commands[static_cast<size_t>(commandIndex)].p;
-	bool hasHandle = false;
 	if (inIdx >= 0) {
 		const auto& cin = path.commands[static_cast<size_t>(inIdx)];
-		hasHandle |= cin.type == ecs::CPath::Cmd::QuadTo || cin.type == ecs::CPath::Cmd::ArcTo;
-		hasHandle |= cin.type == ecs::CPath::Cmd::CubicTo && dist2(cin.c2, p) > 1e-8f;
+		if (cin.type == ecs::CPath::Cmd::QuadTo || cin.type == ecs::CPath::Cmd::ArcTo) {
+			return true;
+		}
+		if (cin.type == ecs::CPath::Cmd::CubicTo && dist2(cin.c2, p) > 1e-8f) {
+			return true;
+		}
 	}
 	if (outIdx >= 0) {
 		const auto& cout = path.commands[static_cast<size_t>(outIdx)];
-		hasHandle |= cout.type == ecs::CPath::Cmd::QuadTo || cout.type == ecs::CPath::Cmd::ArcTo;
-		hasHandle |= cout.type == ecs::CPath::Cmd::CubicTo && dist2(cout.c1, p) > 1e-8f;
+		if (cout.type == ecs::CPath::Cmd::QuadTo || cout.type == ecs::CPath::Cmd::ArcTo) {
+			return true;
+		}
+		if (cout.type == ecs::CPath::Cmd::CubicTo && dist2(cout.c1, p) > 1e-8f) {
+			return true;
+		}
 	}
-	return hasHandle ? setEndpointCorner(bag, pathIndex, commandIndex)
-					 : setEndpointSmooth(bag, pathIndex, commandIndex);
+	return false;
+}
+
+bool toggleEndpointSmooth(ecs::CPath& path, int commandIndex) {
+	return endpointIsSmooth(path, commandIndex) ? setEndpointCorner(path, commandIndex)
+												: setEndpointSmooth(path, commandIndex);
+}
+
+bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	return toggleEndpointSmooth(bag.paths[static_cast<size_t>(pathIndex)], commandIndex);
 }
 
 int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) {
@@ -1001,6 +1078,73 @@ int duplicatePath(ecs::CPaths& bag, int pathIndex) {
 	copySparse(bag.pathDash, std::vector<float>{});
 	copySparse(bag.pathDashOffset, 0.f);
 	return static_cast<int>(neu);
+}
+
+bool swapPaths(ecs::CPaths& bag, int a, int b) {
+	if (!validPath(bag, a) || !validPath(bag, b) || a == b) {
+		return false;
+	}
+	const size_t ia = static_cast<size_t>(a);
+	const size_t ib = static_cast<size_t>(b);
+	std::swap(bag.paths[ia], bag.paths[ib]);
+
+	// Read core paint through the accessors first - ensurePaintSlot pads with
+	// editor defaults that can differ from the derived missing-slot meaning.
+	const bool fa = bag.isFilled(ia);
+	const bool fb = bag.isFilled(ib);
+	const bool sa = bag.isStroked(ia);
+	const bool sb = bag.isStroked(ib);
+	const glm::vec4 kBlack{0.f, 0.f, 0.f, 1.f};
+	const glm::vec4 ca = ia < bag.pathColors.size() ? bag.pathColors[ia] : kBlack;
+	const glm::vec4 cb = ib < bag.pathColors.size() ? bag.pathColors[ib] : kBlack;
+	const glm::vec4 sca = ia < bag.pathStrokeColors.size() ? bag.pathStrokeColors[ia] : kBlack;
+	const glm::vec4 scb = ib < bag.pathStrokeColors.size() ? bag.pathStrokeColors[ib] : kBlack;
+	const float wa = bag.strokeWidth(ia, 1.f);
+	const float wb = bag.strokeWidth(ib, 1.f);
+	const int32_t fpa = bag.fillPaint(ia);
+	const int32_t fpb = bag.fillPaint(ib);
+	const int32_t spa = bag.strokePaint(ia);
+	const int32_t spb = bag.strokePaint(ib);
+	ensurePaintSlot(bag, std::max(ia, ib));
+	bag.pathFilled[ia] = fb ? 1 : 0;
+	bag.pathFilled[ib] = fa ? 1 : 0;
+	bag.pathStroked[ia] = sb ? 1 : 0;
+	bag.pathStroked[ib] = sa ? 1 : 0;
+	bag.pathColors[ia] = cb;
+	bag.pathColors[ib] = ca;
+	bag.pathStrokeColors[ia] = scb;
+	bag.pathStrokeColors[ib] = sca;
+	bag.pathStrokeWidths[ia] = wb;
+	bag.pathStrokeWidths[ib] = wa;
+	bag.pathFillPaint[ia] = fpb;
+	bag.pathFillPaint[ib] = fpa;
+	bag.pathStrokePaint[ia] = spb;
+	bag.pathStrokePaint[ib] = spa;
+
+	// Sparse extras: touch only when a slot exists; pad skipped slots with the
+	// same value a missing slot means, then swap.
+	auto swapSparse = [ia, ib](auto& vec, const auto& missing) {
+		if (ia >= vec.size() && ib >= vec.size()) {
+			return;
+		}
+		if (vec.size() <= std::max(ia, ib)) {
+			vec.resize(std::max(ia, ib) + 1, missing);
+		}
+		std::swap(vec[ia], vec[ib]);
+	};
+	swapSparse(bag.pathFillStyle, ecs::kFillStyleNone);
+	swapSparse(bag.pathZOffsets, std::vector<float>{});
+	swapSparse(bag.pathTravel, static_cast<uint8_t>(0));
+	swapSparse(bag.pathNoPickup, static_cast<uint8_t>(0));
+	swapSparse(bag.pathLiteral, static_cast<uint8_t>(0));
+	swapSparse(bag.pathNoFlip, static_cast<uint8_t>(0));
+	swapSparse(bag.path3d, ecs::CPath3d{});
+	swapSparse(bag.pathFilletOutMm, -1.f);
+	swapSparse(bag.pathFilletInMm, -1.f);
+	swapSparse(bag.pathFillRule, static_cast<uint8_t>(0));
+	swapSparse(bag.pathDash, std::vector<float>{});
+	swapSparse(bag.pathDashOffset, 0.f);
+	return true;
 }
 
 int beginPath(ecs::CPaths& bag, const glm::vec2& mm) {
