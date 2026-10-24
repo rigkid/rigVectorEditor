@@ -27,6 +27,59 @@ float dist2(ImVec2 a, ImVec2 b) {
 	return dx * dx + dy * dy;
 }
 
+// Re-applies the preset even when it is already selected, and still takes MIDI.
+bool presetCombo(ecs::CCurve& curve) {
+	int preset = static_cast<int>(curve.preset);
+	const int count = ecs::CCurve::kPresetCount;
+	if (preset < 0 || preset >= count) {
+		preset = static_cast<int>(ecs::CCurve::Preset::Custom);
+	}
+	const char* preview = ecs::CCurve::kPresetNames[preset];
+	const ImGuiID comboId = ImGui::GetID("Preset");
+	if (!ImGui::BeginCombo("Preset", preview)) {
+		if (ImGui::GetItemID() != comboId) {
+			return false;
+		}
+		const int mn = 0;
+		const int mx = count > 0 ? count - 1 : 0;
+		ImGuiWidgetValueCallback callback = ImGui::GetWidgetValueCallback();
+		bool midi = false;
+		if (callback) {
+			ImGuiWidgetValueCallbackData data = {};
+			data.Phase = ImGuiWidgetValueCallbackPhase_BeforeSubmit;
+			data.Label = "Preset";
+			data.DataType = ImGuiDataType_S32;
+			data.Value = &preset;
+			data.ValueMin = &mn;
+			data.ValueMax = &mx;
+			data.ID = comboId;
+			data.UserData = ImGui::GetWidgetValueCallbackUserData();
+			midi = callback(&data);
+			data.Phase = ImGuiWidgetValueCallbackPhase_AfterSubmit;
+			callback(&data);
+		}
+		if (!midi) {
+			return false;
+		}
+		preset = std::clamp(preset, mn, mx);
+		curve::applyPreset(curve, static_cast<ecs::CCurve::Preset>(preset));
+		return true;
+	}
+	bool changed = false;
+	for (int i = 0; i < count; ++i) {
+		const bool selected = i == preset;
+		if (ImGui::Selectable(ecs::CCurve::kPresetNames[i], selected)) {
+			curve::applyPreset(curve, static_cast<ecs::CCurve::Preset>(i));
+			changed = true;
+		}
+		if (selected) {
+			ImGui::SetItemDefaultFocus();
+		}
+	}
+	ImGui::EndCombo();
+	return changed;
+}
+
 void catmullHandlesAt(ecs::CCurve& curve, size_t i) {
 	const auto& pts = curve.points;
 	const size_t n = pts.size();
@@ -61,9 +114,7 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 	bool changed = false;
 
 	if (showPresetCombo) {
-		int preset = static_cast<int>(curve.preset);
-		if (ImGui::Combo("Preset", &preset, ecs::CCurve::kPresetNames, ecs::CCurve::kPresetCount)) {
-			curve::applyPreset(curve, static_cast<ecs::CCurve::Preset>(preset));
+		if (presetCombo(curve)) {
 			changed = true;
 		}
 		int interp = static_cast<int>(curve.interp);
