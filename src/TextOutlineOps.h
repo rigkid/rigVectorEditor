@@ -1,7 +1,7 @@
 #pragma once
 
-#include <cstddef>
 #include <glm/glm.hpp>
+#include <cstddef>
 #include <string>
 
 #include "CPaths.h"
@@ -12,7 +12,7 @@ namespace rigkit {
 namespace pathEdit {
 
 /**
- * @brief Convert UTF-8 text to filled outline paths via stb_truetype.
+ * @brief Convert UTF-8 text to filled outline paths via rigTrueType.
  * @param fontPath TrueType / OpenType file.
  * @param size Em height in document units.
  * @param utf8 Text to convert (ASCII + common Latin for v1).

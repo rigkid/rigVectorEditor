@@ -16,6 +16,11 @@
       "name": "rigComponent",
       "url": "https://github.com/rigkid/rigComponent.git",
       "ref": "main"
+    },
+    {
+      "name": "rigTrueType",
+      "url": "https://github.com/rigkid/rigTrueType.git",
+      "ref": "main"
     }
   ],
   "include_paths": [

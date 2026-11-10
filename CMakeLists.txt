@@ -23,6 +23,17 @@ if(NOT TARGET rigComponent)
 	endif()
 endif()
 
+if(NOT TARGET rigTrueType)
+	if(DEFINED RIGKIT_ROOT AND NOT RIGKIT_ROOT STREQUAL "")
+		set(_tt "${RIGKIT_ROOT}/packs/rigTrueType")
+	else()
+		set(_tt "${CMAKE_SOURCE_DIR}/packs/rigTrueType")
+	endif()
+	if(EXISTS "${_tt}/CMakeLists.txt")
+		add_subdirectory("${_tt}" "${CMAKE_BINARY_DIR}/packs/rigTrueType")
+	endif()
+endif()
+
 set(_CLIPPER_SRC
 	${CMAKE_CURRENT_LIST_DIR}/third_party/Clipper2/src/clipper.engine.cpp
 	${CMAKE_CURRENT_LIST_DIR}/third_party/Clipper2/src/clipper.offset.cpp
@@ -60,13 +71,15 @@ endif()
 if(TARGET rigComponent)
 	target_link_libraries(${PACK_NAME} PUBLIC rigComponent)
 endif()
+if(TARGET rigTrueType)
+	target_link_libraries(${PACK_NAME} PUBLIC rigTrueType)
+endif()
 target_include_directories(${PACK_NAME} PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
 )
-# Clipper2 / stb / earcut stay pack-private (no core header exposure).
+# Clipper2 / earcut stay pack-private (no core header exposure).
 target_include_directories(${PACK_NAME} PRIVATE
 	${CMAKE_CURRENT_LIST_DIR}/third_party/Clipper2/include
-	${CMAKE_CURRENT_LIST_DIR}/third_party/stb
 	${CMAKE_CURRENT_LIST_DIR}/third_party/earcut
 )
 

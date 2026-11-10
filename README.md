@@ -9,7 +9,7 @@ CODE pack: mutate `CPaths` in place.
 | Surface | Role |
 |---------|------|
 | `PathEditOps` | translate / delete / nudge, pickHit / moveHit, corner / smooth, pen draw |
-| `TextOutlineOps` | UTF-8 to filled outlines via **stb_truetype** |
+| `TextOutlineOps` | UTF-8 to filled outlines via **rigTrueType** |
 | `PathBooleanOps` | Pathfinder Shape Modes + Divide / Trim / Merge / Crop / Outline / MinusBack via **Clipper2** |
 | `PathAlignOps` | Align L/R/T/B/HCenter/VCenter + distribute H/V to a frame (selection or artboard) |
 | `SoftMaskOps` | CPU soft-mask coverage helpers for preview |
@@ -26,7 +26,7 @@ Selection lives in **rigPlotComponent** (`CPathEditSelection`, including `pathIn
 
 ## Third-party
 
-See [NOTICE](NOTICE). Clipper2 is Boost-1.0; stb_truetype is public domain / MIT. Both compile only inside this STATIC pack - do not include Clipper/stb from core or `CPaths.h`.
+See [NOTICE](NOTICE). Clipper2 is Boost-1.0 and compiles only inside this STATIC pack - do not include Clipper from core or `CPaths.h`. TrueType comes from **rigTrueType**.
 
 ## Deferred
 

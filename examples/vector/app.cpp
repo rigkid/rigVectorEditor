@@ -4,7 +4,7 @@
 #include "core/RigKitEngine.h"
 #include "packs/rigComponent/src/rig.h"
 #include "packs/rigComponent/src/rigComponent.h"
-#include "packs/rigImGui/src/IWindow.h"
+#include "packs/rigImGui/src/ImGuiPanel.h"
 #include "packs/rigImGui/src/MWindow.h"
 #include "packs/rigImGui/src/rigImGui.h"
 #include "packs/rigPlotComponent/src/CPaths.h"
@@ -54,10 +54,10 @@ void bagFromParsed(const rigkit::plot::ParsedPathDoc& doc, rigkit::ecs::CPaths& 
 } // namespace
 
 namespace {
-class VectorPanel : public rigkit::IWindow {
+class VectorPanel : public rigkit::ImGuiPanel {
   public:
 	VectorPanel(rigkit::ecs::CPaths* bag, float* nudge)
-		: IWindow("Vector Edit"), m_bag(bag), m_nudge(nudge) {}
+		: ImGuiPanel("Vector Edit"), m_bag(bag), m_nudge(nudge) {}
   protected:
 	void renderContents() override {
 		ImGui::SliderFloat("Nudge X", m_nudge, -5.f, 5.f);

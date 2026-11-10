@@ -4,8 +4,3 @@
 - Path: `third_party/Clipper2`
 - License: Boost Software License 1.0
 - Upstream: https://github.com/AngusJohnson/Clipper2
-
-## stb_truetype
-- Path: `third_party/stb/stb_truetype.h`
-- License: Public domain / MIT (see header)
-- Upstream: https://github.com/nothings/stb
