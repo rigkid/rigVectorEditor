@@ -5,6 +5,7 @@
 #include "packs/rigComponent/src/rig.h"
 #include "packs/rigComponent/src/rigComponent.h"
 #include "packs/rigImGui/src/ImGuiPanel.h"
+#include "packs/rigImGui/src/Mui.h"
 #include "packs/rigImGui/src/MWindow.h"
 #include "packs/rigImGui/src/rigImGui.h"
 #include "packs/rigPlotComponent/src/CPaths.h"
@@ -93,7 +94,8 @@ void VectorHeroApp::setup() {
 	m_bag.paths.push_back(std::move(path));
 	rigkit::pathEdit::translatePath(m_bag, 0, {10.f, 0.f});
 	if (auto* ui = m_engine->getUiManager()) {
-		if (auto* wm = ui->getWindowManager()) {
+		auto* mui = dynamic_cast<rigkit::Mui*>(ui);
+		if (auto* wm = mui ? mui->getWindowManager() : nullptr) {
 			wm->createWindow<VectorPanel>(&m_bag, &g_nudge);
 			wm->showWindow("Vector Edit");
 		}
