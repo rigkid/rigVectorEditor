@@ -15,6 +15,8 @@ CODE pack: mutate `CPaths` in place.
 | `SoftMaskOps` | CPU soft-mask coverage helpers for preview |
 | `CurveEditor` | Unit-square editor for `CCurve` / `rig.anim.curve` (linear / smooth / cubic Bezier; link target `rigVectorEditorCurve`) |
 
+**`CurveEditor` is the only `CCurve` editor.** Callers wrap a unique `ImGui::PushID`, pass a stable `id`, honor the preset combo flag, and treat the `bool` return as “bump / dirty”. Do not edit curves with ImPlot or a private draw-list widget. ImPlot (wired in **rigImGui**) is for histograms and other data plots only - see [rigImGui](../rigImGui/README.md#curves-vs-plots).
+
 Selection lives in **rigPlotComponent** (`CPathEditSelection`, including `pathIndices` multi-select).
 
 ## Smokes

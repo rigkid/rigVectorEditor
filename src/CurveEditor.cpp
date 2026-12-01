@@ -27,6 +27,10 @@ float dist2(ImVec2 a, ImVec2 b) {
 	return dx * dx + dy * dy;
 }
 
+bool handleDrawn(const glm::vec2& off) {
+	return glm::length(off) > 1e-5f;
+}
+
 // Re-applies the preset even when it is already selected, and still takes MIDI.
 bool presetCombo(ecs::CCurve& curve) {
 	int preset = static_cast<int>(curve.preset);
@@ -80,36 +84,16 @@ bool presetCombo(ecs::CCurve& curve) {
 	return changed;
 }
 
-void catmullHandlesAt(ecs::CCurve& curve, size_t i) {
-	const auto& pts = curve.points;
-	const size_t n = pts.size();
-	if (i >= n || n < 2) {
-		return;
-	}
-	float sl = 0.f;
-	if (i == 0) {
-		const float dx = std::max(1e-6f, pts[1].x - pts[0].x);
-		sl = (pts[1].y - pts[0].y) / dx;
-	} else if (i + 1 == n) {
-		const float dx = std::max(1e-6f, pts[n - 1].x - pts[n - 2].x);
-		sl = (pts[n - 1].y - pts[n - 2].y) / dx;
-	} else {
-		const float dx = std::max(1e-6f, pts[i + 1].x - pts[i - 1].x);
-		sl = (pts[i + 1].y - pts[i - 1].y) / dx;
-	}
-	if (i > 0) {
-		const float dx = pts[i].x - pts[i - 1].x;
-		curve.handles[i].in = {-dx / 3.f, sl * (-dx / 3.f)};
-	}
-	if (i + 1 < n) {
-		const float dx = pts[i + 1].x - pts[i].x;
-		curve.handles[i].out = {dx / 3.f, sl * (dx / 3.f)};
+void promoteBezier(ecs::CCurve& curve) {
+	if (curve.interp != ecs::CCurve::Interp::Bezier) {
+		curve::toBezier(curve);
 	}
 }
 
 } // namespace
 
-bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool showPresetCombo) {
+bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool showPresetCombo,
+				 const CurveEditorOverlay* overlays, int overlayCount) {
 	ImGui::PushID(id);
 	bool changed = false;
 
@@ -145,7 +129,7 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 	const bool active = ImGui::IsItemActive();
 	const ImVec2 mouse = ImGui::GetIO().MousePos;
 	const bool bezier = curve.interp == ecs::CCurve::Interp::Bezier;
-	constexpr float kHit = 8.f;
+	constexpr float kHit = 11.f;
 	const float hit2 = kHit * kHit;
 
 	ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -158,27 +142,37 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 	}
 	dl->AddRect(p0, p1, IM_COL32(90, 90, 90, 255));
 
-	ImVec2 prev = toScreen(p0, sz, {0.f, curve::eval(curve, 0.f)});
-	for (int i = 1; i <= 64; ++i) {
-		const float t = i / 64.f;
-		const ImVec2 cur = toScreen(p0, sz, {t, curve::eval(curve, t)});
-		dl->AddLine(prev, cur, IM_COL32(110, 193, 255, 255), 1.5f);
-		prev = cur;
+	auto strokeCurve = [&](const ecs::CCurve& c, ImU32 col, float thickness) {
+		ImVec2 prev = toScreen(p0, sz, {0.f, curve::eval(c, 0.f)});
+		for (int i = 1; i <= 64; ++i) {
+			const float t = i / 64.f;
+			const ImVec2 cur = toScreen(p0, sz, {t, curve::eval(c, t)});
+			dl->AddLine(prev, cur, col, thickness);
+			prev = cur;
+		}
+	};
+	if (overlays && overlayCount > 0) {
+		for (int i = 0; i < overlayCount; ++i) {
+			if (overlays[i].curve) {
+				strokeCurve(*overlays[i].curve, overlays[i].color, 1.25f);
+			}
+		}
 	}
+	strokeCurve(curve, IM_COL32(110, 193, 255, 255), 1.5f);
 
 	if (bezier) {
 		const ImU32 handleCol = IM_COL32(220, 180, 80, 255);
 		for (size_t i = 0; i < curve.points.size(); ++i) {
 			const ImVec2 a = toScreen(p0, sz, curve.points[i]);
-			if (i > 0) {
+			if (i > 0 && handleDrawn(curve.handles[i].in)) {
 				const ImVec2 hin = toScreen(p0, sz, curve.points[i] + curve.handles[i].in);
 				dl->AddLine(a, hin, handleCol);
-				dl->AddCircleFilled(hin, 4.f, handleCol);
+				dl->AddCircleFilled(hin, 5.f, handleCol);
 			}
-			if (i + 1 < curve.points.size()) {
+			if (i + 1 < curve.points.size() && handleDrawn(curve.handles[i].out)) {
 				const ImVec2 hout = toScreen(p0, sz, curve.points[i] + curve.handles[i].out);
 				dl->AddLine(a, hout, handleCol);
-				dl->AddCircleFilled(hout, 4.f, handleCol);
+				dl->AddCircleFilled(hout, 5.f, handleCol);
 			}
 		}
 	}
@@ -199,13 +193,13 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 		idx = -1;
 		if (bezier) {
 			for (size_t i = 0; i < curve.points.size(); ++i) {
-				if (i > 0 &&
+				if (i > 0 && handleDrawn(curve.handles[i].in) &&
 					dist2(mouse, toScreen(p0, sz, curve.points[i] + curve.handles[i].in)) <= hit2) {
 					kind = static_cast<int>(DragKind::In);
 					idx = static_cast<int>(i);
 					break;
 				}
-				if (i + 1 < curve.points.size() &&
+				if (i + 1 < curve.points.size() && handleDrawn(curve.handles[i].out) &&
 					dist2(mouse, toScreen(p0, sz, curve.points[i] + curve.handles[i].out)) <=
 						hit2) {
 					kind = static_cast<int>(DragKind::Out);
@@ -228,6 +222,7 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 	}
 
 	if (active && kind != 0 && idx >= 0 && idx < static_cast<int>(curve.points.size())) {
+		promoteBezier(curve);
 		glm::vec2 uv = toCurve(p0, sz, mouse);
 		if (kind == static_cast<int>(DragKind::Anchor)) {
 			uv.x = std::clamp(uv.x, 0.f, 1.f);
@@ -279,6 +274,7 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 	if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
 		for (size_t i = 1; i + 1 < curve.points.size(); ++i) {
 			if (dist2(mouse, toScreen(p0, sz, curve.points[i])) <= hit2) {
+				promoteBezier(curve);
 				curve.points.erase(curve.points.begin() + static_cast<std::ptrdiff_t>(i));
 				if (i < curve.handles.size()) {
 					curve.handles.erase(curve.handles.begin() + static_cast<std::ptrdiff_t>(i));
@@ -292,34 +288,42 @@ bool CurveEditor(const char* id, ecs::CCurve& curve, const ImVec2& size, bool sh
 	}
 
 	if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-		bool onAnchor = false;
-		for (const auto& pt : curve.points) {
-			if (dist2(mouse, toScreen(p0, sz, pt)) <= hit2) {
-				onAnchor = true;
+		int hitAnchor = -1;
+		for (size_t i = 0; i < curve.points.size(); ++i) {
+			if (dist2(mouse, toScreen(p0, sz, curve.points[i])) <= hit2) {
+				hitAnchor = static_cast<int>(i);
 				break;
 			}
 		}
-		if (!onAnchor) {
+		if (hitAnchor >= 0) {
+			promoteBezier(curve);
+			curve::toggleAnchorSmooth(curve, static_cast<size_t>(hitAnchor));
+			curve.preset = ecs::CCurve::Preset::Custom;
+			changed = true;
+		} else {
 			glm::vec2 uv = toCurve(p0, sz, mouse);
 			uv.x = std::clamp(uv.x, 0.02f, 0.98f);
 			uv.y = std::clamp(uv.y, 0.f, 1.f);
+			promoteBezier(curve);
 			curve.points.push_back(uv);
 			curve.handles.push_back({});
 			curve.preset = ecs::CCurve::Preset::Custom;
 			curve::ensureValid(curve);
-			if (bezier) {
-				size_t ni = 0;
-				for (size_t i = 0; i < curve.points.size(); ++i) {
-					if (std::fabs(curve.points[i].x - uv.x) < 1e-4f) {
-						ni = i;
-						break;
-					}
+			size_t ni = 0;
+			for (size_t i = 0; i < curve.points.size(); ++i) {
+				if (std::fabs(curve.points[i].x - uv.x) < 1e-4f) {
+					ni = i;
+					break;
 				}
-				catmullHandlesAt(curve, ni);
-				curve::ensureValid(curve);
 			}
+			curve::setAnchorSmooth(curve, ni);
+			curve::ensureValid(curve);
 			changed = true;
 		}
+	}
+
+	if (curve.interp == ecs::CCurve::Interp::Bezier) {
+		ImGui::TextDisabled("Drag handles; Shift breaks smooth. Double-click toggles corner.");
 	}
 
 	ImGui::PopID();
