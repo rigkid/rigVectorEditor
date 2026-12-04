@@ -111,9 +111,11 @@ bool endpointIsSmooth(const ecs::CPath& path, int commandIndex);
  * @brief Insert an anchor on the segment ending at @p commandIndex (t in 0..1).
  * @return New command index, or -1 on failure.
  */
+int insertOnSegment(ecs::CPath& path, int commandIndex, float t);
 int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t);
 
 /** @brief Delete one command (not the sole MoveTo); keep parallel path arrays. */
+bool deleteCommand(ecs::CPath& path, int commandIndex);
 bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex);
 
 /**

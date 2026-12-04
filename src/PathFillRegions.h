@@ -1,7 +1,7 @@
 #pragma once
 
-#include <cstdint>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <vector>
 #include "CPath.h"
 
@@ -35,13 +35,22 @@ std::vector<std::vector<glm::vec2>> fillRegions(const ecs::CPath& path, float fl
  */
 struct FillMesh {
 	std::vector<glm::vec2> vertices;
-	std::vector<uint32_t> indices; ///< Triangle list (triples into vertices)
+	std::vector<uint32_t> indices;			   ///< Triangle list (triples into vertices)
 	std::vector<std::vector<glm::vec2>> rings; ///< Solved boundaries, closed implicitly
 	bool empty() const { return indices.size() < 3; }
 };
 
 FillMesh fillMesh(const ecs::CPath& path, float flattenTolMm = 0.5f,
 				  PathFillRule rule = PathFillRule::NonZero);
+
+/**
+ * @brief fillMesh of @p path intersected with the axis-aligned box (x,y,w,h).
+ * @details Used to texture an image only inside both the frame contour and the
+ * fitted content rectangle (letterbox stays empty; no UV clamp smear).
+ */
+FillMesh fillMeshClippedToRect(const ecs::CPath& path, float x, float y, float w, float h,
+							   float flattenTolMm = 0.5f,
+							   PathFillRule rule = PathFillRule::NonZero);
 
 /**
  * @brief Paint-ready triangle mesh for the SVG stroke of a path.

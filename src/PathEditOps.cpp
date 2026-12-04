@@ -865,11 +865,7 @@ bool toggleEndpointSmooth(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 	return toggleEndpointSmooth(bag.paths[static_cast<size_t>(pathIndex)], commandIndex);
 }
 
-int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) {
-	if (!validPath(bag, pathIndex)) {
-		return -1;
-	}
-	auto& path = bag.paths[static_cast<size_t>(pathIndex)];
+int insertOnSegment(ecs::CPath& path, int commandIndex, float t) {
 	if (!validCmd(path, commandIndex)) {
 		return -1;
 	}
@@ -926,6 +922,18 @@ int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) 
 
 	path.commands[static_cast<size_t>(commandIndex)] = right;
 	path.commands.insert(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex), left);
+	return commandIndex;
+}
+
+int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) {
+	if (!validPath(bag, pathIndex)) {
+		return -1;
+	}
+	auto& path = bag.paths[static_cast<size_t>(pathIndex)];
+	const int neu = insertOnSegment(path, commandIndex, t);
+	if (neu < 0) {
+		return -1;
+	}
 
 	// Keep pathZOffsets aligned: insert an interpolated depth at the new anchor.
 	const size_t pi = static_cast<size_t>(pathIndex);
@@ -937,8 +945,6 @@ int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) 
 				++anchor;
 			}
 		}
-		// After insert, `left` is at `commandIndex` (anchor), `right` at anchor+1.
-		// Prev endpoint depth is at anchor-1 when present.
 		float zPrev = 0.f;
 		float zNext = 0.f;
 		if (anchor < z.size()) {
@@ -957,7 +963,30 @@ int insertOnSegment(ecs::CPaths& bag, int pathIndex, int commandIndex, float t) 
 		}
 	}
 
-	return commandIndex;
+	return neu;
+}
+
+bool deleteCommand(ecs::CPath& path, int commandIndex) {
+	if (!validCmd(path, commandIndex)) {
+		return false;
+	}
+	const auto type = path.commands[static_cast<size_t>(commandIndex)].type;
+	if (type == ecs::CPath::Cmd::MoveTo) {
+		int moveCount = 0;
+		for (const auto& c : path.commands) {
+			if (c.type == ecs::CPath::Cmd::MoveTo) {
+				++moveCount;
+			}
+		}
+		if (moveCount <= 1 && path.commands.size() > 1) {
+			return false;
+		}
+	}
+	if (path.commands.size() <= 1) {
+		return false;
+	}
+	path.commands.erase(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex));
+	return true;
 }
 
 bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex) {
@@ -969,18 +998,6 @@ bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 		return false;
 	}
 	const auto type = path.commands[static_cast<size_t>(commandIndex)].type;
-	if (type == ecs::CPath::Cmd::MoveTo) {
-		// Keep at least one MoveTo; deleting it removes the whole subpath start.
-		int moveCount = 0;
-		for (const auto& c : path.commands) {
-			if (c.type == ecs::CPath::Cmd::MoveTo) {
-				++moveCount;
-			}
-		}
-		if (moveCount <= 1 && path.commands.size() > 1) {
-			return false;
-		}
-	}
 	if (path.commands.size() <= 1) {
 		return deletePath(bag, pathIndex);
 	}
@@ -1001,8 +1018,7 @@ bool deleteCommand(ecs::CPaths& bag, int pathIndex, int commandIndex) {
 		}
 	}
 
-	path.commands.erase(path.commands.begin() + static_cast<std::ptrdiff_t>(commandIndex));
-	return true;
+	return deleteCommand(path, commandIndex);
 }
 
 void ensurePaintSlot(ecs::CPaths& bag, size_t index) {

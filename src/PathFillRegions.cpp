@@ -1,8 +1,8 @@
 #include "PathFillRegions.h"
 
+#include "PathFlatten.h"
 #include "clipper2/clipper.h"
 #include "earcut.hpp"
-#include "PathFlatten.h"
 
 #include <array>
 
@@ -103,7 +103,7 @@ std::vector<std::vector<glm::vec2>> fillRegions(const ecs::CPath& path, float fl
 	}
 	PathsD solved = Clipper2Lib::Union(subjects, toClipperRule(rule), 3);
 	for (const auto& poly : solved) {
-		// Clipper: positive Area = outer, negative = hole. Only paint outers  - 
+		// Clipper: positive Area = outer, negative = hole. Only paint outers  -
 		// holes stay transparent (real counters), never filled or paper-punched.
 		if (Clipper2Lib::Area(poly) <= 0.0) {
 			continue;
@@ -125,8 +125,7 @@ FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
 	if (widthMm <= 0.f) {
 		return mesh;
 	}
-	const auto contours =
-		plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	const auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
 	PathsD closed;
 	PathsD open;
 	for (const auto& c : contours) {
@@ -194,6 +193,41 @@ FillMesh fillMesh(const ecs::CPath& path, float flattenTolMm, PathFillRule rule)
 	clipper.AddSubject(subjects);
 	Clipper2Lib::PolyTreeD tree;
 	if (!clipper.Execute(Clipper2Lib::ClipType::Union, toClipperRule(rule), tree)) {
+		return mesh;
+	}
+	for (const auto& outer : tree) {
+		emitOuter(*outer, mesh);
+	}
+	return mesh;
+}
+
+FillMesh fillMeshClippedToRect(const ecs::CPath& path, float x, float y, float w, float h,
+							   float flattenTolMm, PathFillRule rule) {
+	FillMesh mesh;
+	if (!(w > 0.f) || !(h > 0.f)) {
+		return mesh;
+	}
+	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	PathsD subjects;
+	for (const auto& c : contours) {
+		auto pd = toPathD(c);
+		if (pd.size() >= 3) {
+			subjects.push_back(std::move(pd));
+		}
+	}
+	if (subjects.empty()) {
+		return mesh;
+	}
+	PathD clip;
+	clip.emplace_back(x, y);
+	clip.emplace_back(x + w, y);
+	clip.emplace_back(x + w, y + h);
+	clip.emplace_back(x, y + h);
+	Clipper2Lib::ClipperD clipper(3);
+	clipper.AddSubject(subjects);
+	clipper.AddClip({clip});
+	Clipper2Lib::PolyTreeD tree;
+	if (!clipper.Execute(Clipper2Lib::ClipType::Intersection, toClipperRule(rule), tree)) {
 		return mesh;
 	}
 	for (const auto& outer : tree) {

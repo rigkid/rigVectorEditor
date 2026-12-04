@@ -38,7 +38,7 @@ bool applyPathAlign(ecs::CPaths& bag, const std::vector<int>& indices, PathAlign
 
 /**
  * @brief Align / distribute across layers (selection refs).
- * @param layers Entities in `PlotDoc::layerEntities()` order.
+ * @param layers Entities in `VectorDoc::layerEntities()` order.
  */
 bool applyPathAlignRefs(MEcs& ecs, const std::vector<entt::entity>& layers,
 						const std::vector<ecs::PathSelRef>& refs, PathAlignOp op,
