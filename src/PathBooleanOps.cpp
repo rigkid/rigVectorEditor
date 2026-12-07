@@ -1,8 +1,8 @@
 #include "PathBooleanOps.h"
 
-#include "clipper2/clipper.h"
 #include "PathEditOps.h"
 #include "PathFlatten.h"
+#include "clipper2/clipper.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +25,11 @@ struct PaintSnap {
 	float strokeWidth = 1.f;
 	int32_t fillPaint = ecs::kPaintSolid;
 	int32_t strokePaint = ecs::kPaintSolid;
+	uint8_t strokeCap = 0;
+	uint8_t strokeJoin = 0;
+	float miterLimit = 4.f;
+	std::vector<float> dash;
+	float dashOffset = 0.f;
 };
 
 PaintSnap snapPaint(const ecs::CPaths& bag, int pathIndex) {
@@ -51,6 +56,13 @@ PaintSnap snapPaint(const ecs::CPaths& bag, int pathIndex) {
 	if (i < bag.pathStrokePaint.size()) {
 		s.strokePaint = bag.pathStrokePaint[i];
 	}
+	s.strokeCap = bag.strokeCap(i);
+	s.strokeJoin = bag.strokeJoin(i);
+	s.miterLimit = bag.miterLimit(i);
+	if (i < bag.pathDash.size()) {
+		s.dash = bag.pathDash[i];
+	}
+	s.dashOffset = bag.dashOffset(i);
 	return s;
 }
 
@@ -64,6 +76,10 @@ void applyPaint(ecs::CPaths& bag, int pathIndex, const PaintSnap& s) {
 	bag.pathStrokeWidths[i] = s.strokeWidth;
 	bag.pathFillPaint[i] = s.fillPaint;
 	bag.pathStrokePaint[i] = s.strokePaint;
+	setPathStrokeCap(bag, pathIndex, s.strokeCap);
+	setPathStrokeJoin(bag, pathIndex, s.strokeJoin);
+	setPathMiterLimit(bag, pathIndex, s.miterLimit);
+	setPathDash(bag, pathIndex, s.dash, s.dashOffset);
 }
 
 PathD polyToPathD(const std::vector<glm::vec2>& poly) {
@@ -114,10 +130,11 @@ int appendCompoundPath(ecs::CPaths& bag, const std::vector<const PathD*>& rings,
 		if (!ring || ring->size() < 3) {
 			continue;
 		}
-		path.commands.push_back({ecs::CPath::Cmd::MoveTo,
-								 {static_cast<float>((*ring)[0].x), static_cast<float>((*ring)[0].y)},
-								 {},
-								 {}});
+		path.commands.push_back(
+			{ecs::CPath::Cmd::MoveTo,
+			 {static_cast<float>((*ring)[0].x), static_cast<float>((*ring)[0].y)},
+			 {},
+			 {}});
 		for (size_t i = 1; i < ring->size(); ++i) {
 			path.commands.push_back(
 				{ecs::CPath::Cmd::LineTo,
@@ -356,8 +373,7 @@ bool trimMerge(ecs::CPaths& bag, const std::vector<int>& indices, float flattenT
 			auto rings = normalizedContoursD(bag, indices[j], flattenTolMm);
 			front = unionPaths(front, rings);
 		}
-		PathsD visible =
-			front.empty() ? self : booleanPaths(self, front, ClipType::Difference);
+		PathsD visible = front.empty() ? self : booleanPaths(self, front, ClipType::Difference);
 		if (!visible.empty()) {
 			kept.push_back(std::move(visible));
 		}

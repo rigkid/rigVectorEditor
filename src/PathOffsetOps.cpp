@@ -88,9 +88,8 @@ void copyPathStyle(ecs::CPaths& bag, int srcIndex, int dstIndex) {
 	const bool stroked = bag.isStroked(src);
 	const glm::vec4 fillCol =
 		src < bag.pathColors.size() ? bag.pathColors[src] : glm::vec4{0.f, 0.f, 0.f, 1.f};
-	const glm::vec4 strokeCol = src < bag.pathStrokeColors.size()
-									? bag.pathStrokeColors[src]
-									: glm::vec4{0.f, 0.f, 0.f, 1.f};
+	const glm::vec4 strokeCol = src < bag.pathStrokeColors.size() ? bag.pathStrokeColors[src]
+																  : glm::vec4{0.f, 0.f, 0.f, 1.f};
 	ensurePathPaintSlots(bag, dstIndex);
 	bag.pathFilled[dst] = filled ? 1 : 0;
 	bag.pathStroked[dst] = stroked ? 1 : 0;
@@ -112,6 +111,9 @@ void copyPathStyle(ecs::CPaths& bag, int srcIndex, int dstIndex) {
 	copySparse(bag.pathFillRule, static_cast<uint8_t>(0));
 	copySparse(bag.pathDash, std::vector<float>{});
 	copySparse(bag.pathDashOffset, 0.f);
+	copySparse(bag.pathStrokeCap, static_cast<uint8_t>(0));
+	copySparse(bag.pathStrokeJoin, static_cast<uint8_t>(0));
+	copySparse(bag.pathMiterLimit, 4.f);
 }
 
 } // namespace
@@ -124,8 +126,8 @@ std::vector<std::vector<glm::vec2>> insetPolygons(const std::vector<std::vector<
 	if (subject.empty()) {
 		return result;
 	}
-	const PathsD normalized = Clipper2Lib::Union(
-		subject, evenOdd ? FillRule::EvenOdd : FillRule::NonZero, 3);
+	const PathsD normalized =
+		Clipper2Lib::Union(subject, evenOdd ? FillRule::EvenOdd : FillRule::NonZero, 3);
 	if (normalized.empty()) {
 		return result;
 	}
@@ -143,8 +145,8 @@ std::vector<std::vector<glm::vec2>> insetPolygons(const std::vector<std::vector<
 	// Simplify runs on geometry the caller already flattened to arcTolMm; give
 	// it only a slice of that budget so an offset ring cannot drift a full
 	// flatten tol away from the true offset curve.
-	const double simplifyEps = arcTolMm > 0.f ? std::max(0.0025, arcTol * 0.25)
-											  : std::min(arcTol, 0.15);
+	const double simplifyEps =
+		arcTolMm > 0.f ? std::max(0.0025, arcTol * 0.25) : std::min(arcTol, 0.15);
 	const PathsD simple = Clipper2Lib::SimplifyPaths(offset, simplifyEps, true);
 	result.reserve(simple.size());
 	for (const auto& ring : simple) {

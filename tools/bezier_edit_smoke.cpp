@@ -486,6 +486,76 @@ int main() {
 		}
 	}
 
+	{
+		// StrokeStyle: butt vs square vs round caps, miter vs bevel/round joins, and dashContours.
+		rigkit::ecs::CPath seg;
+		seg.commands.push_back({Cmd::MoveTo, {0.f, 0.f}, {}, {}});
+		seg.commands.push_back({Cmd::LineTo, {100.f, 0.f}, {}, {}});
+
+		auto meshExtentX = [](const rigkit::pathEdit::FillMesh& m) {
+			float mn = 1e9f;
+			float mx = -1e9f;
+			for (const auto& v : m.vertices) {
+				if (v.x < mn)
+					mn = v.x;
+				if (v.x > mx)
+					mx = v.x;
+			}
+			return mx - mn;
+		};
+
+		rigkit::pathEdit::StrokeStyle butt;
+		butt.widthMm = 10.f;
+		butt.cap = 0;
+		const auto mButt = rigkit::pathEdit::strokeMesh(seg, butt, 0.25f);
+		rigkit::pathEdit::StrokeStyle sq = butt;
+		sq.cap = 1;
+		const auto mSquare = rigkit::pathEdit::strokeMesh(seg, sq, 0.25f);
+		rigkit::pathEdit::StrokeStyle rnd = butt;
+		rnd.cap = 2;
+		const auto mRound = rigkit::pathEdit::strokeMesh(seg, rnd, 0.25f);
+		if (mButt.empty() || mSquare.empty() || mRound.empty() ||
+			std::fabs(meshExtentX(mButt) - 100.f) > 0.5f ||
+			std::fabs(meshExtentX(mSquare) - 110.f) > 0.5f ||
+			std::fabs(meshExtentX(mRound) - 110.f) > 0.5f ||
+			mRound.vertices.size() <= mSquare.vertices.size()) {
+			std::printf("bezier_edit_smoke FAIL stroke caps butt=%.1f sq=%.1f rnd=%.1f\n",
+						meshExtentX(mButt), meshExtentX(mSquare), meshExtentX(mRound));
+			return 1;
+		}
+
+		// Dash splitting: 100mm line with [10, 10] -> 5 separate dashes.
+		const auto dashed =
+			rigkit::pathEdit::dashContours({{{0.f, 0.f}, {100.f, 0.f}}}, {10.f, 10.f}, 0.f);
+		if (dashed.size() != 5) {
+			std::printf("bezier_edit_smoke FAIL dashContours count=%zu\n", dashed.size());
+			return 1;
+		}
+		rigkit::pathEdit::StrokeStyle dStyle = butt;
+		dStyle.dash = {10.f, 10.f};
+		const auto mDash = rigkit::pathEdit::strokeMesh(seg, dStyle, 0.25f);
+		if (mDash.rings.size() != 5) {
+			std::printf("bezier_edit_smoke FAIL dashed strokeMesh rings=%zu\n", mDash.rings.size());
+			return 1;
+		}
+
+		// PathEditOps stroke setters & parallel erase alignment.
+		rigkit::ecs::CPaths sBag;
+		sBag.paths.push_back(seg);
+		sBag.paths.push_back(seg);
+		rigkit::pathEdit::setPathStrokeCap(sBag, 1, 2);
+		rigkit::pathEdit::setPathStrokeJoin(sBag, 1, 1);
+		rigkit::pathEdit::setPathMiterLimit(sBag, 1, 8.f);
+		rigkit::pathEdit::setPathDash(sBag, 1, {6.f, 3.f}, 1.5f);
+		rigkit::pathEdit::deletePath(sBag, 0);
+		if (sBag.paths.size() != 1 || sBag.strokeCap(0) != 2 || sBag.strokeJoin(0) != 1 ||
+			std::fabs(sBag.miterLimit(0) - 8.f) > 1e-4f || !sBag.isDashed(0) ||
+			std::fabs(sBag.dashOffset(0) - 1.5f) > 1e-4f) {
+			std::printf("bezier_edit_smoke FAIL stroke setters/eraseParallel\n");
+			return 1;
+		}
+	}
+
 	std::printf("bezier_edit_smoke OK cmds=%zu paths=%zu paints=%zu\n",
 				bag.paths[0].commands.size(), bag.paths.size(), lib.gradients.size());
 	return 0;

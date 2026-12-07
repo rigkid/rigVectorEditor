@@ -4,7 +4,9 @@
 #include "clipper2/clipper.h"
 #include "earcut.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace rigkit {
 namespace pathEdit {
@@ -120,19 +122,142 @@ std::vector<std::vector<glm::vec2>> fillRegions(const ecs::CPath& path, float fl
 	return result;
 }
 
-FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
+std::vector<std::vector<glm::vec2>> dashContours(
+	const std::vector<std::vector<glm::vec2>>& contours, const std::vector<float>& dash,
+	float dashOffsetMm) {
+	if (dash.empty()) {
+		return contours;
+	}
+	std::vector<float> pat;
+	pat.reserve(dash.size() * 2);
+	float sum = 0.f;
+	for (float v : dash) {
+		if (!std::isfinite(v) || v < 0.f) {
+			return contours;
+		}
+		pat.push_back(v);
+		sum += v;
+	}
+	if (sum <= 1e-6f) {
+		return contours;
+	}
+	if ((pat.size() & 1u) != 0u) {
+		pat.insert(pat.end(), pat.begin(), pat.end());
+		sum *= 2.f;
+	}
+
+	float startOff = std::fmod(dashOffsetMm, sum);
+	if (startOff < 0.f) {
+		startOff += sum;
+	}
+
+	constexpr size_t kMaxDashPolylinesPerContour = 8192;
+	std::vector<std::vector<glm::vec2>> out;
+
+	for (const auto& c : contours) {
+		if (c.size() < 2) {
+			continue;
+		}
+		size_t idx = 0;
+		float rem = pat[0];
+		float skip = startOff;
+		while (skip > 1e-7f) {
+			if (skip < rem) {
+				rem -= skip;
+				skip = 0.f;
+			} else {
+				skip -= rem;
+				idx = (idx + 1) % pat.size();
+				rem = pat[idx];
+			}
+		}
+
+		std::vector<glm::vec2> cur;
+		size_t emitted = 0;
+		auto flushCur = [&]() {
+			if (cur.size() >= 2) {
+				out.push_back(std::move(cur));
+				++emitted;
+			}
+			cur.clear();
+		};
+
+		for (size_t k = 0; k + 1 < c.size() && emitted < kMaxDashPolylinesPerContour; ++k) {
+			glm::vec2 a = c[k];
+			const glm::vec2 b = c[k + 1];
+			const glm::vec2 ab = b - a;
+			float segLen = glm::length(ab);
+			if (segLen <= 1e-7f) {
+				continue;
+			}
+			const glm::vec2 dir = ab / segLen;
+			float pos = 0.f;
+
+			while (pos < segLen - 1e-7f && emitted < kMaxDashPolylinesPerContour) {
+				const bool on = (idx & 1u) == 0u;
+				if (rem <= 1e-7f) {
+					if (on && pat[idx] <= 1e-7f) {
+						// Zero-length dash ("dot"): emit a tiny segment so round/square
+						// caps and hairlines render a visible dot.
+						const glm::vec2 pt = a + dir * pos;
+						out.push_back({pt, pt + dir * 1e-3f});
+						++emitted;
+					} else if (on) {
+						flushCur();
+					}
+					idx = (idx + 1) % pat.size();
+					rem = pat[idx];
+					continue;
+				}
+				const float step = std::min(rem, segLen - pos);
+				const glm::vec2 p0 = a + dir * pos;
+				const glm::vec2 p1 = a + dir * (pos + step);
+				if (on) {
+					if (cur.empty()) {
+						cur.push_back(p0);
+					}
+					cur.push_back(p1);
+				}
+				pos += step;
+				rem -= step;
+				if (rem <= 1e-7f) {
+					if (on) {
+						flushCur();
+					}
+					idx = (idx + 1) % pat.size();
+					rem = pat[idx];
+				}
+			}
+		}
+		flushCur();
+	}
+	return out;
+}
+
+FillMesh strokeMesh(const ecs::CPath& path, const StrokeStyle& style, float flattenTolMm) {
 	FillMesh mesh;
-	if (widthMm <= 0.f) {
+	if (style.widthMm <= 0.f) {
 		return mesh;
 	}
-	const auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	bool dashed = false;
+	for (float v : style.dash) {
+		if (v > 0.f) {
+			dashed = true;
+			break;
+		}
+	}
+	if (dashed) {
+		contours = dashContours(contours, style.dash, style.dashOffsetMm);
+	}
+
 	PathsD closed;
 	PathsD open;
 	for (const auto& c : contours) {
 		if (c.size() < 2) {
 			continue;
 		}
-		const bool isClosed = c.size() >= 4 && glm::length(c.front() - c.back()) < 1e-5f;
+		const bool isClosed = !dashed && c.size() >= 4 && glm::length(c.front() - c.back()) < 1e-5f;
 		PathD pd;
 		pd.reserve(c.size());
 		for (const auto& p : c) {
@@ -146,18 +271,31 @@ FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
 		}
 	}
 
-	// SVG stroke defaults: miter joins with limit 4, butt caps. Closed
-	// contours band both sides of the line (EndType::Joined).
-	const double half = static_cast<double>(widthMm) * 0.5;
+	Clipper2Lib::JoinType joinType = Clipper2Lib::JoinType::Miter;
+	if (style.join == 1) {
+		joinType = Clipper2Lib::JoinType::Bevel;
+	} else if (style.join == 2) {
+		joinType = Clipper2Lib::JoinType::Round;
+	}
+
+	Clipper2Lib::EndType openEnd = Clipper2Lib::EndType::Butt;
+	if (style.cap == 1) {
+		openEnd = Clipper2Lib::EndType::Square;
+	} else if (style.cap == 2) {
+		openEnd = Clipper2Lib::EndType::Round;
+	}
+
+	const double miter =
+		std::max(1.0, static_cast<double>(style.miterLimit > 0.f ? style.miterLimit : 4.f));
+	const double half = static_cast<double>(style.widthMm) * 0.5;
 	PathsD bands;
 	if (!closed.empty()) {
-		auto b = Clipper2Lib::InflatePaths(closed, half, Clipper2Lib::JoinType::Miter,
-										   Clipper2Lib::EndType::Joined, 4.0, 3);
+		auto b = Clipper2Lib::InflatePaths(closed, half, joinType, Clipper2Lib::EndType::Joined,
+										   miter, 3);
 		bands.insert(bands.end(), b.begin(), b.end());
 	}
 	if (!open.empty()) {
-		auto b = Clipper2Lib::InflatePaths(open, half, Clipper2Lib::JoinType::Miter,
-										   Clipper2Lib::EndType::Butt, 4.0, 3);
+		auto b = Clipper2Lib::InflatePaths(open, half, joinType, openEnd, miter, 3);
 		bands.insert(bands.end(), b.begin(), b.end());
 	}
 	if (bands.empty()) {
@@ -174,6 +312,12 @@ FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
 		emitOuter(*outer, mesh);
 	}
 	return mesh;
+}
+
+FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
+	StrokeStyle style;
+	style.widthMm = widthMm;
+	return strokeMesh(path, style, flattenTolMm);
 }
 
 FillMesh fillMesh(const ecs::CPath& path, float flattenTolMm, PathFillRule rule) {

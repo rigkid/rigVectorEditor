@@ -37,9 +37,24 @@ void eraseParallel(ecs::CPaths& bag, size_t index) {
 	eraseAt(bag.pathStrokeWidths);
 	eraseAt(bag.pathFillPaint);
 	eraseAt(bag.pathStrokePaint);
+	eraseAt(bag.pathFillStyle);
 	eraseAt(bag.pathZOffsets);
 	eraseAt(bag.pathTravel);
+	eraseAt(bag.pathNoPickup);
+	eraseAt(bag.pathStampStep);
+	eraseAt(bag.pathLiteral);
+	eraseAt(bag.pathNoFlip);
+	eraseAt(bag.path3d);
+	eraseAt(bag.pathFilletOutMm);
+	eraseAt(bag.pathFilletInMm);
 	eraseAt(bag.pathFillRule);
+	eraseAt(bag.pathDash);
+	eraseAt(bag.pathDashOffset);
+	eraseAt(bag.pathStrokeCap);
+	eraseAt(bag.pathStrokeJoin);
+	eraseAt(bag.pathMiterLimit);
+	eraseAt(bag.pathClipId);
+	eraseAt(bag.pathId);
 }
 
 bool validPath(const ecs::CPaths& bag, int pathIndex) {
@@ -1102,6 +1117,10 @@ int duplicatePath(ecs::CPaths& bag, int pathIndex) {
 	copySparse(bag.pathFillRule, static_cast<uint8_t>(0));
 	copySparse(bag.pathDash, std::vector<float>{});
 	copySparse(bag.pathDashOffset, 0.f);
+	copySparse(bag.pathStrokeCap, static_cast<uint8_t>(0));
+	copySparse(bag.pathStrokeJoin, static_cast<uint8_t>(0));
+	copySparse(bag.pathMiterLimit, 4.f);
+	copySparse(bag.pathClipId, std::string{});
 	return static_cast<int>(neu);
 }
 
@@ -1169,6 +1188,11 @@ bool swapPaths(ecs::CPaths& bag, int a, int b) {
 	swapSparse(bag.pathFillRule, static_cast<uint8_t>(0));
 	swapSparse(bag.pathDash, std::vector<float>{});
 	swapSparse(bag.pathDashOffset, 0.f);
+	swapSparse(bag.pathStrokeCap, static_cast<uint8_t>(0));
+	swapSparse(bag.pathStrokeJoin, static_cast<uint8_t>(0));
+	swapSparse(bag.pathMiterLimit, 4.f);
+	swapSparse(bag.pathClipId, std::string{});
+	swapSparse(bag.pathId, std::string{});
 	return true;
 }
 
@@ -1285,6 +1309,79 @@ bool setPathStrokeWidth(ecs::CPaths& bag, int pathIndex, float widthMm) {
 		return false;
 	}
 	bag.pathStrokeWidths[static_cast<size_t>(pathIndex)] = std::max(0.f, widthMm);
+	return true;
+}
+
+bool setPathStrokeCap(ecs::CPaths& bag, int pathIndex, uint8_t cap) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	const size_t i = static_cast<size_t>(pathIndex);
+	const uint8_t clamped = cap <= 2 ? cap : 0;
+	if (bag.pathStrokeCap.size() <= i) {
+		if (clamped == 0) {
+			return true;
+		}
+		bag.pathStrokeCap.resize(i + 1, 0);
+	}
+	bag.pathStrokeCap[i] = clamped;
+	return true;
+}
+
+bool setPathStrokeJoin(ecs::CPaths& bag, int pathIndex, uint8_t join) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	const size_t i = static_cast<size_t>(pathIndex);
+	const uint8_t clamped = join <= 2 ? join : 0;
+	if (bag.pathStrokeJoin.size() <= i) {
+		if (clamped == 0) {
+			return true;
+		}
+		bag.pathStrokeJoin.resize(i + 1, 0);
+	}
+	bag.pathStrokeJoin[i] = clamped;
+	return true;
+}
+
+bool setPathMiterLimit(ecs::CPaths& bag, int pathIndex, float miterLimit) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	const size_t i = static_cast<size_t>(pathIndex);
+	const float clamped = std::max(1.f, miterLimit);
+	if (bag.pathMiterLimit.size() <= i) {
+		if (std::abs(clamped - 4.f) <= 1e-6f) {
+			return true;
+		}
+		bag.pathMiterLimit.resize(i + 1, 4.f);
+	}
+	bag.pathMiterLimit[i] = clamped;
+	return true;
+}
+
+bool setPathDash(ecs::CPaths& bag, int pathIndex, const std::vector<float>& dash,
+				 float dashOffsetMm) {
+	if (!validPath(bag, pathIndex)) {
+		return false;
+	}
+	const size_t i = static_cast<size_t>(pathIndex);
+	if (bag.pathDash.size() <= i) {
+		if (!dash.empty()) {
+			bag.pathDash.resize(i + 1);
+		}
+	}
+	if (i < bag.pathDash.size()) {
+		bag.pathDash[i] = dash;
+	}
+	if (bag.pathDashOffset.size() <= i) {
+		if (std::abs(dashOffsetMm) > 1e-6f) {
+			bag.pathDashOffset.resize(i + 1, 0.f);
+		}
+	}
+	if (i < bag.pathDashOffset.size()) {
+		bag.pathDashOffset[i] = dashOffsetMm;
+	}
 	return true;
 }
 

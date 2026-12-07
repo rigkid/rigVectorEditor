@@ -163,6 +163,11 @@ bool setPathStroked(ecs::CPaths& bag, int pathIndex, bool stroked);
 bool setPathFillColor(ecs::CPaths& bag, int pathIndex, const glm::vec4& rgba);
 bool setPathStrokeColor(ecs::CPaths& bag, int pathIndex, const glm::vec4& rgba);
 bool setPathStrokeWidth(ecs::CPaths& bag, int pathIndex, float widthMm);
+bool setPathStrokeCap(ecs::CPaths& bag, int pathIndex, uint8_t cap);
+bool setPathStrokeJoin(ecs::CPaths& bag, int pathIndex, uint8_t join);
+bool setPathMiterLimit(ecs::CPaths& bag, int pathIndex, float miterLimit);
+bool setPathDash(ecs::CPaths& bag, int pathIndex, const std::vector<float>& dash,
+				 float dashOffsetMm = 0.f);
 
 /**
  * @brief Set a uniform depth offset (mm) on every anchor of a path.
