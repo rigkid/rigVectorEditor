@@ -95,9 +95,21 @@ uint64_t VectorMeshCache::hashDash(uint64_t geomHash, const std::vector<float>& 
 	return h;
 }
 
+uint64_t VectorMeshCache::hashClippedFill(uint64_t geomHash, float x, float y, float w, float h,
+										  PathFillRule rule) {
+	uint64_t key = geomHash;
+	hashFloat(key, x);
+	hashFloat(key, y);
+	hashFloat(key, w);
+	hashFloat(key, h);
+	hashU32(key, static_cast<uint32_t>(rule) + 41u);
+	return key;
+}
+
 void VectorMeshCache::clear() {
 	m_contours.clear();
 	m_fills.clear();
+	m_clippedFills.clear();
 	m_strokes.clear();
 	m_dashes.clear();
 }
@@ -114,6 +126,7 @@ void VectorMeshCache::pruneUnused() {
 	};
 	pruneMap(m_contours);
 	pruneMap(m_fills);
+	pruneMap(m_clippedFills);
 	pruneMap(m_strokes);
 	pruneMap(m_dashes);
 }
@@ -144,6 +157,20 @@ const FillMesh& VectorMeshCache::fillMesh(const ecs::CPath& path, uint64_t geomH
 	auto& entry = m_fills[key];
 	entry.lastGen = m_frameGen;
 	entry.mesh = pathEdit::fillMesh(path, tolMm, rule);
+	return entry.mesh;
+}
+
+const FillMesh& VectorMeshCache::fillMeshClipped(const ecs::CPath& path, uint64_t clipHash, float x,
+												 float y, float w, float h, float tolMm,
+												 PathFillRule rule) {
+	auto it = m_clippedFills.find(clipHash);
+	if (it != m_clippedFills.end()) {
+		it->second.lastGen = m_frameGen;
+		return it->second.mesh;
+	}
+	auto& entry = m_clippedFills[clipHash];
+	entry.lastGen = m_frameGen;
+	entry.mesh = pathEdit::fillMeshClippedToRect(path, x, y, w, h, tolMm, rule);
 	return entry.mesh;
 }
 

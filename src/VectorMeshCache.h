@@ -23,6 +23,9 @@ class VectorMeshCache {
 	static uint64_t hashPathGeometry(const ecs::CPath& path, float tolMm);
 	static uint64_t hashStrokeStyle(uint64_t geomHash, const StrokeStyle& style);
 	static uint64_t hashDash(uint64_t geomHash, const std::vector<float>& dash, float dashOffsetMm);
+	/** @brief Content hash for @ref fillMeshClipped (geom + clip rect + rule). */
+	static uint64_t hashClippedFill(uint64_t geomHash, float x, float y, float w, float h,
+									PathFillRule rule);
 
 	void beginFrame() { ++m_frameGen; }
 	void pruneUnused();
@@ -32,6 +35,9 @@ class VectorMeshCache {
 														float tolMm);
 	const FillMesh& fillMesh(const ecs::CPath& path, uint64_t geomHash, float tolMm,
 							 PathFillRule rule);
+	const FillMesh& fillMeshClipped(const ecs::CPath& path, uint64_t clipHash, float x, float y,
+									float w, float h, float tolMm,
+									PathFillRule rule = PathFillRule::NonZero);
 	const FillMesh& strokeMesh(const ecs::CPath& path, uint64_t strokeHash,
 							   const StrokeStyle& style, float tolMm);
 	const std::vector<std::vector<glm::vec2>>& dashContours(
@@ -52,6 +58,7 @@ class VectorMeshCache {
 	uint64_t m_frameGen = 0;
 	std::unordered_map<uint64_t, ContoursEntry> m_contours;
 	std::unordered_map<uint64_t, MeshEntry> m_fills;
+	std::unordered_map<uint64_t, MeshEntry> m_clippedFills;
 	std::unordered_map<uint64_t, MeshEntry> m_strokes;
 	std::unordered_map<uint64_t, ContoursEntry> m_dashes;
 };
