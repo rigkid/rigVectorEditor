@@ -85,32 +85,6 @@ target_include_directories(${PACK_NAME} PRIVATE
 	${CMAKE_CURRENT_LIST_DIR}/third_party/earcut
 )
 
-# Freehand `rig.anim.curve` editor (ImCurveEdit). Separate target so path smokes
-# stay ImGui-free; UI packs link `rigVectorEditorCurve`.
-set(_IMGUI_DIR "")
-if(DEFINED RIGKIT_ROOT AND EXISTS "${RIGKIT_ROOT}/packs/rigImGui/third_party/imgui/imgui.h")
-	set(_IMGUI_DIR "${RIGKIT_ROOT}/packs/rigImGui/third_party")
-elseif(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../rigImGui/third_party/imgui/imgui.h")
-	set(_IMGUI_DIR "${CMAKE_CURRENT_LIST_DIR}/../rigImGui/third_party")
-endif()
-
-if(TARGET rigComponent AND NOT _IMGUI_DIR STREQUAL "")
-	add_library(rigVectorEditorCurve STATIC
-		src/CurveEditor.cpp
-		src/CurveEditor.h
-		"${_IMGUI_DIR}/ImGuizmo/ImCurveEdit.cpp"
-	)
-	target_link_libraries(rigVectorEditorCurve PUBLIC ${PACK_NAME} rigComponent)
-	target_include_directories(rigVectorEditorCurve PUBLIC
-		$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
-		"${_IMGUI_DIR}/imgui"
-		"${_IMGUI_DIR}/ImGuizmo"
-	)
-	message(STATUS "Configured pack: ${PACK_NAME} (+ rigVectorEditorCurve)")
-else()
-	message(STATUS "Configured pack: ${PACK_NAME} (vector path edit; CurveEditor skipped - need rigComponent + rigImGui/third_party)")
-endif()
-
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tools/bezier_edit_smoke.cpp")
 	add_executable(bezier_edit_smoke "${CMAKE_CURRENT_LIST_DIR}/tools/bezier_edit_smoke.cpp")
 	target_link_libraries(bezier_edit_smoke PRIVATE ${PACK_NAME})
