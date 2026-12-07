@@ -92,7 +92,7 @@ void emitOuter(const PolyPathD& outer, FillMesh& mesh) {
 std::vector<std::vector<glm::vec2>> fillRegions(const ecs::CPath& path, float flattenTolMm,
 												PathFillRule rule) {
 	std::vector<std::vector<glm::vec2>> result;
-	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	auto contours = path::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
 	PathsD subjects;
 	for (const auto& c : contours) {
 		auto pd = toPathD(c);
@@ -239,7 +239,7 @@ FillMesh strokeMesh(const ecs::CPath& path, const StrokeStyle& style, float flat
 	if (style.widthMm <= 0.f) {
 		return mesh;
 	}
-	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	auto contours = path::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
 	bool dashed = false;
 	for (float v : style.dash) {
 		if (v > 0.f) {
@@ -322,7 +322,7 @@ FillMesh strokeMesh(const ecs::CPath& path, float widthMm, float flattenTolMm) {
 
 FillMesh fillMesh(const ecs::CPath& path, float flattenTolMm, PathFillRule rule) {
 	FillMesh mesh;
-	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	auto contours = path::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
 	PathsD subjects;
 	for (const auto& c : contours) {
 		auto pd = toPathD(c);
@@ -351,7 +351,7 @@ FillMesh fillMeshClippedToRect(const ecs::CPath& path, float x, float y, float w
 	if (!(w > 0.f) || !(h > 0.f)) {
 		return mesh;
 	}
-	auto contours = plot::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
+	auto contours = path::flattenPathContours(path, flattenTolMm > 0.f ? flattenTolMm : 0.5f);
 	PathsD subjects;
 	for (const auto& c : contours) {
 		auto pd = toPathD(c);

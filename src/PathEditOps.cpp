@@ -379,7 +379,7 @@ namespace {
 
 /// Point-in-fill over the flattened contours; honors the path's fill rule.
 bool pathContainsPoint(const ecs::CPath& path, const glm::vec2& mm, bool evenOdd) {
-	const auto contours = plot::flattenPathContours(path, 0.25f);
+	const auto contours = path::flattenPathContours(path, 0.25f);
 	int winding = 0;
 	int crossings = 0;
 	for (const auto& ring : contours) {

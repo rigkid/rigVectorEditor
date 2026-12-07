@@ -163,7 +163,7 @@ entt::entity makeDocMeshes(MEcs& reg, const plot::ParsedPathDoc& doc, float scal
 				if (col.a > 1e-3f) {
 					const float width = std::max(1.f, bag.strokeWidth(i) * scale);
 					std::vector<glm::vec3> segments;
-					for (const auto& poly : plot::flattenPathContours(path, kFlattenTol)) {
+					for (const auto& poly : path::flattenPathContours(path, kFlattenTol)) {
 						for (size_t p = 1; p < poly.size(); ++p) {
 							segments.emplace_back(poly[p - 1].x * scale, poly[p - 1].y * scale,
 												  0.f);

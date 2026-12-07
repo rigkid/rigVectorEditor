@@ -38,7 +38,7 @@ float polyArea(const std::vector<glm::vec2>& poly) {
 float bagArea(const rigkit::ecs::CPaths& bag) {
 	float area = 0.f;
 	for (const auto& path : bag.paths) {
-		for (const auto& ring : rigkit::plot::flattenPathContours(path, 0.25f)) {
+		for (const auto& ring : rigkit::path::flattenPathContours(path, 0.25f)) {
 			area += polyArea(ring);
 		}
 	}

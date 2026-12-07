@@ -149,8 +149,8 @@ int shapeText(const std::string& fontPath, const ecs::TextItem& item, ecs::CPath
 	return total;
 }
 
-plot::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& item) {
-	plot::PathBounds b;
+path::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& item) {
+	path::PathBounds b;
 	if (fontPath.empty() || item.size <= 0.f) {
 		return b;
 	}

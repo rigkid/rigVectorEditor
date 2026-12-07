@@ -33,7 +33,7 @@ int shapeText(const std::string& fontPath, const ecs::TextItem& item, ecs::CPath
  * @brief Axis-aligned bounds of a text run (ascender/descender + advance).
  * @details Empty utf8 still returns a caret-sized box for hit-testing.
  */
-plot::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& item);
+path::PathBounds measureText(const std::string& fontPath, const ecs::TextItem& item);
 
 /**
  * @brief Horizontal advance from baseline origin to @p caretByte (UTF-8 byte index).

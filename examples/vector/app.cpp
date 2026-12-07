@@ -23,7 +23,7 @@ void presentBag(rigkit::MEcs& ecs, const rigkit::ecs::CPaths& bag, const char* n
 	std::vector<glm::vec3> positions;
 	std::vector<uint32_t> indices;
 	for (const auto& path : bag.paths) {
-		const auto poly = rigkit::plot::flattenPath(path, 0.5f);
+		const auto poly = rigkit::path::flattenPath(path, 0.5f);
 		if (poly.size() < 2) {
 			continue;
 		}

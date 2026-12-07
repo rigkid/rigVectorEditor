@@ -74,7 +74,7 @@ bool resolveLayerMask(const ecs::CCompositePass& pass, const ecs::CPaths& bag,
 		pass.maskPathIndex >= static_cast<int>(bag.paths.size())) {
 		return false;
 	}
-	outMask = plot::flattenPath(bag.paths[static_cast<size_t>(pass.maskPathIndex)], flattenTolMm);
+	outMask = path::flattenPath(bag.paths[static_cast<size_t>(pass.maskPathIndex)], flattenTolMm);
 	return outMask.size() >= 3;
 }
 

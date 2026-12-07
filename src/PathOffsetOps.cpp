@@ -166,7 +166,7 @@ std::vector<std::vector<glm::vec2>> insetPolygons(const std::vector<std::vector<
 std::vector<std::vector<glm::vec2>> offsetPathRings(const ecs::CPath& path, bool evenOdd,
 													float offsetMm, JoinStyle join,
 													float miterLimit, float flattenTolMm) {
-	const auto contours = plot::flattenPathContours(path, flattenTolMm);
+	const auto contours = path::flattenPathContours(path, flattenTolMm);
 	return insetPolygons(contours, -offsetMm, evenOdd, flattenTolMm, join, miterLimit);
 }
 

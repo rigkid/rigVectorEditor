@@ -38,7 +38,7 @@ float polyArea(const std::vector<glm::vec2>& poly) {
 float bagArea(const rigkit::ecs::CPaths& bag) {
 	float area = 0.f;
 	for (const auto& path : bag.paths) {
-		area += polyArea(rigkit::plot::flattenPath(path, 0.25f));
+		area += polyArea(rigkit::path::flattenPath(path, 0.25f));
 	}
 	return area;
 }
@@ -109,7 +109,7 @@ int main() {
 		std::printf("path_boolean_smoke FAIL circle\n");
 		return 1;
 	}
-	const auto mask = rigkit::plot::flattenPath(maskBag.paths[static_cast<size_t>(circ)], 0.5f);
+	const auto mask = rigkit::path::flattenPath(maskBag.paths[static_cast<size_t>(circ)], 0.5f);
 	if (!rigkit::pathEdit::pointInPolygon({50.f, 50.f}, mask) ||
 		rigkit::pathEdit::pointInPolygon({5.f, 5.f}, mask)) {
 		std::printf("path_boolean_smoke FAIL pointInPolygon\n");

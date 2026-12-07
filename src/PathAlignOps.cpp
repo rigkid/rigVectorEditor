@@ -15,7 +15,7 @@ struct Item {
 	int layerIndex = -1;
 	int pathIndex = -1;
 	ecs::CPaths* bag = nullptr;
-	plot::PathBounds b{};
+	path::PathBounds b{};
 };
 
 bool collectBag(ecs::CPaths& bag, const std::vector<int>& indices, float tol,
@@ -28,7 +28,7 @@ bool collectBag(ecs::CPaths& bag, const std::vector<int>& indices, float tol,
 		Item it;
 		it.pathIndex = idx;
 		it.bag = &bag;
-		it.b = plot::boundsOfPath(bag.paths[static_cast<size_t>(idx)], tol);
+		it.b = path::boundsOfPath(bag.paths[static_cast<size_t>(idx)], tol);
 		if (it.b.empty) {
 			return false;
 		}
@@ -56,7 +56,7 @@ bool collectRefs(MEcs& ecs, const std::vector<entt::entity>& layers,
 		it.layerIndex = r.layerIndex;
 		it.pathIndex = r.pathIndex;
 		it.bag = &bag;
-		it.b = plot::boundsOfPath(bag.paths[static_cast<size_t>(r.pathIndex)], tol);
+		it.b = path::boundsOfPath(bag.paths[static_cast<size_t>(r.pathIndex)], tol);
 		if (it.b.empty) {
 			return false;
 		}

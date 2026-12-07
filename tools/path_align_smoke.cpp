@@ -36,8 +36,8 @@ int main() {
 			std::printf("path_align_smoke FAIL align selection left\n");
 			return 1;
 		}
-		const auto a = rigkit::plot::boundsOfPath(bag.paths[0]);
-		const auto b = rigkit::plot::boundsOfPath(bag.paths[1]);
+		const auto a = rigkit::path::boundsOfPath(bag.paths[0]);
+		const auto b = rigkit::path::boundsOfPath(bag.paths[1]);
 		if (std::abs(a.minX - 40.f) > 0.1f || std::abs(b.minX - 40.f) > 0.1f) {
 			std::printf("path_align_smoke FAIL left edges %.2f %.2f\n", a.minX, b.minX);
 			return 1;
@@ -53,8 +53,8 @@ int main() {
 			std::printf("path_align_smoke FAIL align artboard left\n");
 			return 1;
 		}
-		const auto a = rigkit::plot::boundsOfPath(bag.paths[0]);
-		const auto b = rigkit::plot::boundsOfPath(bag.paths[1]);
+		const auto a = rigkit::path::boundsOfPath(bag.paths[0]);
+		const auto b = rigkit::path::boundsOfPath(bag.paths[1]);
 		if (std::abs(a.minX) > 0.1f || std::abs(b.minX) > 0.1f) {
 			std::printf("path_align_smoke FAIL artboard left %.2f %.2f\n", a.minX, b.minX);
 			return 1;

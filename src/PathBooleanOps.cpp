@@ -100,7 +100,7 @@ PathD polyToPathD(const std::vector<glm::vec2>& poly) {
 
 PathsD pathContoursD(const ecs::CPath& path, float flattenTolMm) {
 	PathsD out;
-	for (const auto& contour : plot::flattenPathContours(path, flattenTolMm)) {
+	for (const auto& contour : path::flattenPathContours(path, flattenTolMm)) {
 		auto pd = polyToPathD(contour);
 		if (pd.size() >= 3) {
 			out.push_back(std::move(pd));
