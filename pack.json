@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "author": "Rigkid",
   "license": "MIT Rigkid Contributors",
-  "description": "Edit CPaths anchors + freehand rig.anim.curve editor (ImCurveEdit). CODE ONLY.",
+  "description": "UI-free vector path editing, curve fitting, pick/marquee tools, text outlines, booleans, and mesh caching. CODE ONLY.",
   "dependencies": [
     {
       "name": "rigPlotComponent",

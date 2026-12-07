@@ -1,14 +1,14 @@
 #include "rigVectorEditor.h"
 
 #include <spdlog/spdlog.h>
+#include "CPathEditSelection.h"
+#include "core/RigKitEngine.h"
 #include "core/pack/PackRegistry.h"
+#include "ecs/MEcs.h"
 
 namespace rigkit {
 
-rigVectorEditor::rigVectorEditor() : IPack("rigVectorEditor") {
-	
-
-}
+rigVectorEditor::rigVectorEditor() : IPack("rigVectorEditor") {}
 
 bool rigVectorEditor::init() {
 	spdlog::info("[rigVectorEditor] init");
@@ -16,7 +16,12 @@ bool rigVectorEditor::init() {
 }
 
 void rigVectorEditor::setup() {
-	spdlog::info("[rigVectorEditor] setup (PathEditOps ready)");
+	if (auto* engine = getEngine()) {
+		if (auto* ecs = engine->getECSManager()) {
+			ecs->registerComponent<ecs::CPathEditSelection>("PathEditSelection", true);
+		}
+	}
+	spdlog::info("[rigVectorEditor] setup (PathEditOps + PathTools + PathFitOps ready)");
 }
 
 } // namespace rigkit
