@@ -55,6 +55,8 @@ add_library(${PACK_NAME} STATIC
 	src/SoftMaskOps.h
 	src/PathFillRegions.cpp
 	src/PathFillRegions.h
+	src/VectorMeshCache.cpp
+	src/VectorMeshCache.h
 	src/DocMeshes.cpp
 	src/DocMeshes.h
 	${_CLIPPER_SRC}
