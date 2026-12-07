@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "CPaintLibrary.h"
 #include "CPathEditSelection.h"
@@ -54,12 +55,14 @@ int pickNearest(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm,
  * interior of filled paths (topmost first, honoring the fill rule) and
  * reports `PathEditPart::Fill` with `outCommand` = -1.
  * @param includeTravels When false, skip paths marked travel (pen-up).
+ * @param includeStamps When false, skip non-travel stamp paths (`stampStep >= 0`).
  * @return true when a hit was found; fills out indices and part.
  */
 bool pickHit(const ecs::CPath& path, const glm::vec2& mm, float maxDistMm, int& outCommand,
 			 ecs::PathEditPart& outPart);
 bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& outPath,
-			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels = true);
+			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels = true,
+			 bool includeStamps = true);
 
 /**
  * @brief Drag the current hit: endpoint carries its own handles; C1/C2 move alone.
@@ -187,6 +190,22 @@ int addLinearGradient(ecs::CPaintLibrary& lib, const std::string& name, const gl
 /** @brief Append a 2-stop radial gradient; returns index. */
 int addRadialGradient(ecs::CPaintLibrary& lib, const std::string& name, const glm::vec4& a,
 					  const glm::vec4& b);
+
+/** @brief Summary of a connected-path stitch pass. */
+struct JoinPathsResult {
+	int joinedCount = 0;			   ///< Open paths absorbed into chains.
+	int closedCount = 0;			   ///< Chains closed into loops (start met end).
+	std::vector<int> survivingIndices; ///< Post-join indices of touched paths.
+};
+
+/**
+ * @brief Stitch open single-contour paths whose endpoints meet within @p tolMm.
+ * @details Preserves LineTo / CubicTo / QuadTo / ArcTo (reversing curves when
+ * joining end-to-end or start-to-start). Closes chains whose start and end meet
+ * within @p tolMm. Empty @p pathIndices considers every non-travel path in @p bag.
+ */
+JoinPathsResult joinConnectedPaths(ecs::CPaths& bag, const std::vector<int>& pathIndices,
+								   float tolMm = 0.02f);
 
 } // namespace pathEdit
 } // namespace rigkit

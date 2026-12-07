@@ -2,6 +2,7 @@
 #include "PathEditOps.h"
 #include "PathEllipticArc.h"
 #include "PathFillRegions.h"
+#include "PathFitOps.h"
 
 #include <cmath>
 #include <cstdio>
@@ -12,8 +13,7 @@ int main() {
 	rigkit::ecs::CPath path;
 	path.commands.push_back({Cmd::MoveTo, {0.f, 0.f}, {}, {}});
 	path.commands.push_back({Cmd::LineTo, {30.f, 0.f}, {}, {}});
-	path.commands.push_back(
-		{Cmd::CubicTo, {60.f, 20.f}, {40.f, 0.f}, {50.f, 20.f}});
+	path.commands.push_back({Cmd::CubicTo, {60.f, 20.f}, {40.f, 0.f}, {50.f, 20.f}});
 	bag.paths.push_back(std::move(path));
 
 	int pi = -1;
@@ -94,8 +94,7 @@ int main() {
 
 	const int inserted = rigkit::pathEdit::insertOnSegment(bag, 0, 1, 0.5f);
 	if (inserted < 0 || bag.paths[0].commands.size() != 4) {
-		std::printf("bezier_edit_smoke FAIL insert size=%zu\n",
-					bag.paths[0].commands.size());
+		std::printf("bezier_edit_smoke FAIL insert size=%zu\n", bag.paths[0].commands.size());
 		return 1;
 	}
 
@@ -104,8 +103,7 @@ int main() {
 		return 1;
 	}
 	if (bag.paths[0].commands.size() != 3) {
-		std::printf("bezier_edit_smoke FAIL after delete size=%zu\n",
-					bag.paths[0].commands.size());
+		std::printf("bezier_edit_smoke FAIL after delete size=%zu\n", bag.paths[0].commands.size());
 		return 1;
 	}
 
@@ -123,8 +121,7 @@ int main() {
 
 	rigkit::ecs::CPaintLibrary lib;
 	const int g = rigkit::pathEdit::addLinearGradient(lib, "G", {1, 0, 0, 1}, {0, 0, 1, 1}, 90.f);
-	if (g != 0 ||
-		!rigkit::pathEdit::setPathFillColor(bag, drawn, {0.2f, 0.8f, 0.3f, 1.f}) ||
+	if (g != 0 || !rigkit::pathEdit::setPathFillColor(bag, drawn, {0.2f, 0.8f, 0.3f, 1.f}) ||
 		!rigkit::pathEdit::setPathFillPaint(bag, drawn, g) ||
 		bag.fillPaint(static_cast<size_t>(drawn)) != g) {
 		std::printf("bezier_edit_smoke FAIL paint assign\n");
@@ -158,8 +155,7 @@ int main() {
 		rigkit::ecs::CPath line;
 		line.commands.push_back({Cmd::MoveTo, {0.f, 0.f}, {}, {}});
 		line.commands.push_back({Cmd::LineTo, {10.f, 0.f}, {}, {}});
-		line.commands.push_back(
-			{Cmd::CubicTo, {20.f, 0.f}, {12.f, 0.f}, {18.f, 0.f}});
+		line.commands.push_back({Cmd::CubicTo, {20.f, 0.f}, {12.f, 0.f}, {18.f, 0.f}});
 		rotBag.paths.push_back(std::move(line));
 		constexpr float kHalfPi = 1.57079632679f;
 		if (!rigkit::pathEdit::rotatePath(rotBag, 0, {0.f, 0.f}, kHalfPi)) {
@@ -196,8 +192,8 @@ int main() {
 		}
 		const auto& c2Cmd = ring.paths[0].commands[2];
 		if (std::abs(c2Cmd.c1.x - 20.f) > 1e-3f || std::abs(c2Cmd.c1.y) > 1e-3f) {
-			std::printf("bezier_edit_smoke FAIL mirror c2 partner (%f,%f)\n",
-						c2Cmd.c1.x, c2Cmd.c1.y);
+			std::printf("bezier_edit_smoke FAIL mirror c2 partner (%f,%f)\n", c2Cmd.c1.x,
+						c2Cmd.c1.y);
 			return 1;
 		}
 
@@ -210,8 +206,8 @@ int main() {
 		}
 		const auto& wrapCmd = ring.paths[0].commands[2];
 		if (std::abs(wrapCmd.c2.x + 10.f) > 1e-3f || std::abs(wrapCmd.c2.y) > 1e-3f) {
-			std::printf("bezier_edit_smoke FAIL mirror c1 wrap partner (%f,%f)\n",
-						wrapCmd.c2.x, wrapCmd.c2.y);
+			std::printf("bezier_edit_smoke FAIL mirror c1 wrap partner (%f,%f)\n", wrapCmd.c2.x,
+						wrapCmd.c2.y);
 			return 1;
 		}
 	}
@@ -407,6 +403,85 @@ int main() {
 			!dupBag.isFilled(1) || std::abs(dupBag.pathColors[1].r - 1.f) > 1e-6f ||
 			std::abs(dupBag.strokeWidth(1, 0.f) - 3.f) > 1e-6f) {
 			std::printf("bezier_edit_smoke FAIL duplicatePath\n");
+			return 1;
+		}
+	}
+
+	// pickHit includeStamps=false must skip stamp paths (edges and filled interiors).
+	{
+		rigkit::ecs::CPaths stampBag;
+		rigkit::ecs::CPath die;
+		die.commands.push_back({Cmd::MoveTo, {0.f, 0.f}, {}, {}});
+		die.commands.push_back({Cmd::LineTo, {10.f, 0.f}, {}, {}});
+		die.commands.push_back({Cmd::LineTo, {10.f, 10.f}, {}, {}});
+		die.commands.push_back({Cmd::LineTo, {0.f, 10.f}, {}, {}});
+		die.commands.push_back({Cmd::Close, {}, {}, {}});
+		stampBag.paths.push_back(std::move(die));
+		stampBag.pathFilled.push_back(1);
+		stampBag.pathStampStep.push_back(0);
+
+		int spi = -1;
+		int sci = -1;
+		rigkit::ecs::PathEditPart spart = rigkit::ecs::PathEditPart::None;
+		if (rigkit::pathEdit::pickHit(stampBag, {5.f, 5.f}, 2.f, spi, sci, spart, false, false)) {
+			std::printf("bezier_edit_smoke FAIL hidden stamp interior hit\n");
+			return 1;
+		}
+		if (rigkit::pathEdit::pickHit(stampBag, {0.f, 0.f}, 2.f, spi, sci, spart, false, false)) {
+			std::printf("bezier_edit_smoke FAIL hidden stamp vertex hit\n");
+			return 1;
+		}
+		if (!rigkit::pathEdit::pickHit(stampBag, {5.f, 5.f}, 2.f, spi, sci, spart, false, true) ||
+			spi != 0) {
+			std::printf("bezier_edit_smoke FAIL visible stamp hit\n");
+			return 1;
+		}
+	}
+
+	// joinConnectedPaths + promote faceted circle (12 exploded LINE segments, mixed
+	// order/direction).
+	{
+		rigkit::ecs::CPaths joinBag;
+		constexpr int kSides = 12;
+		constexpr float kR = 10.f;
+		constexpr float kTwoPi = 6.28318530718f;
+		for (int i = 0; i < kSides; ++i) {
+			const float a0 = static_cast<float>(i) * kTwoPi / static_cast<float>(kSides);
+			const float a1 = static_cast<float>(i + 1) * kTwoPi / static_cast<float>(kSides);
+			const glm::vec2 p0{20.f + kR * std::cos(a0), 20.f + kR * std::sin(a0)};
+			const glm::vec2 p1{20.f + kR * std::cos(a1), 20.f + kR * std::sin(a1)};
+			rigkit::ecs::CPath seg;
+			// Reverse odd segments so join must flip directions cleanly.
+			if (i % 2 == 1) {
+				seg.commands.push_back({Cmd::MoveTo, p1, {}, {}});
+				seg.commands.push_back({Cmd::LineTo, p0, {}, {}});
+			} else {
+				seg.commands.push_back({Cmd::MoveTo, p0, {}, {}});
+				seg.commands.push_back({Cmd::LineTo, p1, {}, {}});
+			}
+			joinBag.paths.push_back(std::move(seg));
+		}
+		const auto jres = rigkit::pathEdit::joinConnectedPaths(joinBag, {}, 0.02f);
+		if (joinBag.paths.size() != 1 || jres.joinedCount != kSides - 1 || jres.closedCount != 1 ||
+			jres.survivingIndices.size() != 1 || jres.survivingIndices[0] != 0) {
+			std::printf("bezier_edit_smoke FAIL joinConnectedPaths paths=%zu joined=%d closed=%d\n",
+						joinBag.paths.size(), jres.joinedCount, jres.closedCount);
+			return 1;
+		}
+		rigkit::pathEdit::CurveFitOptions fitOpts;
+		fitOpts.tolMm = 0.05f;
+		fitOpts.preferArcs = true;
+		const rigkit::ecs::CPath promoted =
+			rigkit::pathEdit::fitPathToCurves(joinBag.paths[0], fitOpts);
+		int arcCount = 0;
+		for (const auto& c : promoted.commands) {
+			if (c.type == Cmd::ArcTo) {
+				++arcCount;
+			}
+		}
+		if (arcCount != 2) {
+			std::printf("bezier_edit_smoke FAIL promote circle arcs=%d cmds=%zu\n", arcCount,
+						promoted.commands.size());
 			return 1;
 		}
 	}

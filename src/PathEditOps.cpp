@@ -399,12 +399,22 @@ bool pickHit(const ecs::CPath& path, const glm::vec2& mm, float maxDistMm, int& 
 }
 
 bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& outPath,
-			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels) {
+			 int& outCommand, ecs::PathEditPart& outPart, bool includeTravels, bool includeStamps) {
 	outPath = -1;
 	outCommand = -1;
 	outPart = ecs::PathEditPart::None;
 	const float maxD2 = maxDistMm * maxDistMm;
 	float bestD2 = maxD2;
+
+	auto skipPath = [&](size_t idx) {
+		if (!includeTravels && bag.isTravel(idx)) {
+			return true;
+		}
+		if (!includeStamps && !bag.isTravel(idx) && bag.stampStep(idx) >= 0) {
+			return true;
+		}
+		return false;
+	};
 
 	auto consider = [&](int pi, int ci, ecs::PathEditPart part, float d2) {
 		if (d2 <= bestD2) {
@@ -417,7 +427,7 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 
 	// Pass 1: points (endpoints and controls) win over segments.
 	for (int pi = 0; pi < static_cast<int>(bag.paths.size()); ++pi) {
-		if (!includeTravels && bag.isTravel(static_cast<size_t>(pi))) {
+		if (skipPath(static_cast<size_t>(pi))) {
 			continue;
 		}
 		const auto& cmds = bag.paths[static_cast<size_t>(pi)].commands;
@@ -442,7 +452,7 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 	// Pass 2: segments.
 	bestD2 = maxD2;
 	for (int pi = 0; pi < static_cast<int>(bag.paths.size()); ++pi) {
-		if (!includeTravels && bag.isTravel(static_cast<size_t>(pi))) {
+		if (skipPath(static_cast<size_t>(pi))) {
 			continue;
 		}
 		const auto& path = bag.paths[static_cast<size_t>(pi)];
@@ -481,8 +491,7 @@ bool pickHit(const ecs::CPaths& bag, const glm::vec2& mm, float maxDistMm, int& 
 	// Pass 3: interior of filled paths, topmost (highest index) first.
 	// Points and segments keep priority so anchor editing stays precise.
 	for (int pi = static_cast<int>(bag.paths.size()) - 1; pi >= 0; --pi) {
-		if (!bag.isFilled(static_cast<size_t>(pi)) ||
-			(!includeTravels && bag.isTravel(static_cast<size_t>(pi)))) {
+		if (!bag.isFilled(static_cast<size_t>(pi)) || skipPath(static_cast<size_t>(pi))) {
 			continue;
 		}
 		if (pathContainsPoint(bag.paths[static_cast<size_t>(pi)], mm,
@@ -1429,6 +1438,208 @@ int addRadialGradient(ecs::CPaintLibrary& lib, const std::string& name, const gl
 	const int idx = static_cast<int>(lib.gradients.size());
 	lib.gradients.push_back(std::move(g));
 	return idx;
+}
+
+namespace {
+
+bool isOpenSingleContour(const ecs::CPath& p) {
+	using Cmd = ecs::CPath::Cmd;
+	if (p.commands.size() < 2 || p.commands.front().type != Cmd::MoveTo) {
+		return false;
+	}
+	for (size_t i = 1; i < p.commands.size(); ++i) {
+		const Cmd t = p.commands[i].type;
+		if (t == Cmd::MoveTo || t == Cmd::Close) {
+			return false;
+		}
+	}
+	return true;
+}
+
+ecs::CPath reverseOpenPath(const ecs::CPath& p) {
+	using Cmd = ecs::CPath::Cmd;
+	ecs::CPath out;
+	if (p.commands.size() < 2) {
+		return p;
+	}
+	out.commands.reserve(p.commands.size());
+	out.commands.push_back({Cmd::MoveTo, p.commands.back().p, {}, {}});
+	for (size_t i = p.commands.size() - 1; i >= 1; --i) {
+		const glm::vec2 prev = p.commands[i - 1].p;
+		const auto& cmd = p.commands[i];
+		if (cmd.type == Cmd::LineTo) {
+			out.commands.push_back({Cmd::LineTo, prev, {}, {}});
+		} else if (cmd.type == Cmd::CubicTo) {
+			out.commands.push_back({Cmd::CubicTo, prev, cmd.c2, cmd.c1});
+		} else if (cmd.type == Cmd::QuadTo) {
+			out.commands.push_back({Cmd::QuadTo, prev, cmd.c1, {}});
+		} else if (cmd.type == Cmd::ArcTo) {
+			auto rev = cmd;
+			rev.p = prev;
+			rev.sweep = !cmd.sweep;
+			out.commands.push_back(rev);
+		}
+	}
+	return out;
+}
+
+void appendOpenPath(ecs::CPath& dst, const ecs::CPath& src) {
+	if (src.commands.size() < 2) {
+		return;
+	}
+	dst.commands.insert(dst.commands.end(), src.commands.begin() + 1, src.commands.end());
+}
+
+void prependOpenPath(ecs::CPath& dst, const ecs::CPath& src) {
+	if (src.commands.size() < 2) {
+		return;
+	}
+	ecs::CPath merged = src;
+	merged.commands.insert(merged.commands.end(), dst.commands.begin() + 1, dst.commands.end());
+	dst = std::move(merged);
+}
+
+} // namespace
+
+JoinPathsResult joinConnectedPaths(ecs::CPaths& bag, const std::vector<int>& pathIndices,
+								   float tolMm) {
+	JoinPathsResult res;
+	const float tol = std::max(tolMm, 1e-6f);
+
+	std::vector<int> scope;
+	if (pathIndices.empty()) {
+		scope.reserve(bag.paths.size());
+		for (size_t i = 0; i < bag.paths.size(); ++i) {
+			if (!bag.isTravel(i)) {
+				scope.push_back(static_cast<int>(i));
+			}
+		}
+	} else {
+		scope.reserve(pathIndices.size());
+		for (int idx : pathIndices) {
+			if (validPath(bag, idx) && !bag.isTravel(static_cast<size_t>(idx))) {
+				scope.push_back(idx);
+			}
+		}
+		std::sort(scope.begin(), scope.end());
+		scope.erase(std::unique(scope.begin(), scope.end()), scope.end());
+	}
+	if (scope.empty()) {
+		return res;
+	}
+
+	struct OpenEntry {
+		int bagIdx = -1;
+		ecs::CPath path;
+		bool used = false;
+	};
+	std::vector<OpenEntry> open;
+	std::vector<int> surviving;
+	surviving.reserve(scope.size());
+	for (int idx : scope) {
+		const auto& p = bag.paths[static_cast<size_t>(idx)];
+		if (isOpenSingleContour(p)) {
+			open.push_back({idx, p, false});
+		} else {
+			surviving.push_back(idx);
+		}
+	}
+
+	std::vector<int> consumed;
+	for (size_t i = 0; i < open.size(); ++i) {
+		if (open[i].used) {
+			continue;
+		}
+		open[i].used = true;
+		ecs::CPath cur = std::move(open[i].path);
+		const int headIdx = open[i].bagIdx;
+
+		bool grew = true;
+		while (grew) {
+			grew = false;
+			const glm::vec2 curStart = cur.commands.front().p;
+			const glm::vec2 curEnd = cur.commands.back().p;
+
+			int bestJ = -1;
+			int bestMode = -1; // 0: end->start, 1: end->end, 2: start->end, 3: start->start
+			float bestDist = tol + 1.f;
+
+			for (size_t j = 0; j < open.size(); ++j) {
+				if (open[j].used) {
+					continue;
+				}
+				const glm::vec2 cStart = open[j].path.commands.front().p;
+				const glm::vec2 cEnd = open[j].path.commands.back().p;
+				const float d0 = glm::distance(curEnd, cStart);
+				if (d0 <= tol && d0 < bestDist) {
+					bestDist = d0;
+					bestJ = static_cast<int>(j);
+					bestMode = 0;
+				}
+				const float d1 = glm::distance(curEnd, cEnd);
+				if (d1 <= tol && d1 < bestDist) {
+					bestDist = d1;
+					bestJ = static_cast<int>(j);
+					bestMode = 1;
+				}
+				const float d2 = glm::distance(curStart, cEnd);
+				if (d2 <= tol && d2 < bestDist) {
+					bestDist = d2;
+					bestJ = static_cast<int>(j);
+					bestMode = 2;
+				}
+				const float d3 = glm::distance(curStart, cStart);
+				if (d3 <= tol && d3 < bestDist) {
+					bestDist = d3;
+					bestJ = static_cast<int>(j);
+					bestMode = 3;
+				}
+			}
+
+			if (bestJ < 0) {
+				break;
+			}
+			auto& cand = open[static_cast<size_t>(bestJ)];
+			cand.used = true;
+			if (bestMode == 0) {
+				appendOpenPath(cur, cand.path);
+			} else if (bestMode == 1) {
+				appendOpenPath(cur, reverseOpenPath(cand.path));
+			} else if (bestMode == 2) {
+				prependOpenPath(cur, cand.path);
+			} else {
+				prependOpenPath(cur, reverseOpenPath(cand.path));
+			}
+			consumed.push_back(cand.bagIdx);
+			++res.joinedCount;
+			grew = true;
+		}
+
+		if (cur.commands.size() >= 3 &&
+			glm::distance(cur.commands.front().p, cur.commands.back().p) <= tol) {
+			cur.commands.back().p = cur.commands.front().p;
+			cur.commands.push_back({ecs::CPath::Cmd::Close, {}, {}, {}});
+			++res.closedCount;
+		}
+		bag.paths[static_cast<size_t>(headIdx)] = std::move(cur);
+		surviving.push_back(headIdx);
+	}
+
+	std::sort(consumed.begin(), consumed.end(), std::greater<int>());
+	for (int idx : consumed) {
+		deletePath(bag, idx);
+	}
+
+	// Remap surviving indices after deletions.
+	std::sort(consumed.begin(), consumed.end());
+	res.survivingIndices.reserve(surviving.size());
+	for (int idx : surviving) {
+		const int droppedBefore = static_cast<int>(
+			std::lower_bound(consumed.begin(), consumed.end(), idx) - consumed.begin());
+		res.survivingIndices.push_back(idx - droppedBefore);
+	}
+	std::sort(res.survivingIndices.begin(), res.survivingIndices.end());
+	return res;
 }
 
 } // namespace pathEdit
