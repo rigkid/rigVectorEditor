@@ -4,6 +4,7 @@
 #include "PathFillRegions.h"
 #include "PathFitOps.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
