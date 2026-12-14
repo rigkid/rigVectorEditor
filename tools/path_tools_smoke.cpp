@@ -75,13 +75,13 @@ int main() {
 			outP != 0) {
 			return fail("pickHitAcrossLayers missed visible stamp");
 		}
-		const auto hiddenMarquee = rigkit::artboards::marqueeHits(
-			ecs, {stampLayer}, {-1.f, -1.f}, {11.f, 11.f}, 0.5f, false, false);
+		const auto hiddenMarquee = rigkit::artboards::marqueeHits(ecs, {stampLayer}, {-1.f, -1.f},
+																  {11.f, 11.f}, 0.5f, false, false);
 		if (!hiddenMarquee.empty()) {
 			return fail("marqueeHits hit hidden stamp");
 		}
-		const auto shownMarquee = rigkit::artboards::marqueeHits(
-			ecs, {stampLayer}, {-1.f, -1.f}, {11.f, 11.f}, 0.5f, false, true);
+		const auto shownMarquee = rigkit::artboards::marqueeHits(ecs, {stampLayer}, {-1.f, -1.f},
+																 {11.f, 11.f}, 0.5f, false, true);
 		if (shownMarquee.size() != 1 || shownMarquee[0].pathIndex != 0) {
 			return fail("marqueeHits missed visible stamp");
 		}

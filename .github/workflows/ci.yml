@@ -6,18 +6,56 @@ on:
     branches: [ main ]
 
 # Private RigKit host + sibling packs need org/repo secret RIGKIT_CI_TOKEN
-# (PAT with Contents:read on rigkid/rigkit and in-org pack remotes).
-# This pack has no solo hero - gate via the plotter family hero.
+# (PAT with Contents:read on rigkid/RigKit and the in-org pack remotes).
 env:
   PACK: rigVectorEditor
-  HERO_PACK: rigPlotter
-  HERO: plot
+  EXAMPLE: vector
+  SMOKES: bezier_edit_smoke text_outline_smoke path_boolean_smoke path_align_smoke path_offset_smoke path_tools_smoke
 
 jobs:
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format
+      - name: Check formatting
+        run: |
+          FILES=$(git ls-files '*.cpp' '*.h' '*.c' '*.hpp' | grep -vE '(^|/)third_party/' || true)
+          EXISTING=""
+          for file in $FILES; do
+            [ -f "$file" ] && EXISTING="$EXISTING $file"
+          done
+          if [ -n "$EXISTING" ]; then
+            echo "Checking clang-format on:$EXISTING"
+            clang-format --dry-run --Werror $EXISTING
+          else
+            echo "No source files to check."
+          fi
+
+  boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Data packs register components, never systems
+        run: |
+          NAME=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' pack.json | head -1)
+          case "$NAME" in
+            *Component)
+              if grep -rn 'registerSystem' src/ 2>/dev/null; then
+                echo "::error::Data pack $NAME registers a system - systems live in code packs."
+                exit 1
+              fi
+              echo "$NAME: no systems registered."
+              ;;
+            *)
+              echo "$NAME is a code pack - system registration allowed."
+              ;;
+          esac
+
   example:
     runs-on: ubuntu-latest
     steps:
-
       - name: Check private-repo CI token
         env:
           RIGKIT_CI_TOKEN: ${{ secrets.RIGKIT_CI_TOKEN }}
@@ -27,12 +65,12 @@ jobs:
           fi
 
       - name: Checkout pack
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           path: pack
 
       - name: Checkout RigKit host
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: rigkid/RigKit
           path: host
@@ -53,14 +91,30 @@ jobs:
             libgl1-mesa-dev \
             libwayland-dev libwayland-bin libxkbcommon-dev
 
-      - name: Configure family hero
+      - name: Configure example
         working-directory: host
         run: >
-          cmake -S "packs/${HERO_PACK}/examples/${HERO}"
-          -B "packs/${HERO_PACK}/examples/${HERO}/build"
+          cmake -S "packs/${PACK}/examples/${EXAMPLE}"
+          -B "packs/${PACK}/examples/${EXAMPLE}/build"
           -G Ninja
           -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build family hero
+      - name: Build example + unit smokes
         working-directory: host
-        run: cmake --build "packs/${HERO_PACK}/examples/${HERO}/build"
+        run: >
+          cmake --build "packs/${PACK}/examples/${EXAMPLE}/build"
+          --target example-vector ${SMOKES}
+
+      - name: Run unit smokes
+        working-directory: host
+        run: |
+          BUILD="packs/${PACK}/examples/${EXAMPLE}/build"
+          for smoke in ${SMOKES}; do
+            BIN=$(find "$BUILD" -type f -name "$smoke" -executable | head -1)
+            if [ -z "$BIN" ]; then
+              echo "::error::missing $smoke"
+              exit 1
+            fi
+            echo "=== $smoke ==="
+            "$BIN"
+          done

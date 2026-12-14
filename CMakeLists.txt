@@ -86,6 +86,7 @@ endif()
 target_include_directories(${PACK_NAME} PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/src>
 )
+target_compile_definitions(${PACK_NAME} PUBLIC RIGKIT_HAS_RIGVECTOREDITOR=1)
 # Clipper2 / earcut stay pack-private (no core header exposure).
 target_include_directories(${PACK_NAME} PRIVATE
 	${CMAKE_CURRENT_LIST_DIR}/third_party/Clipper2/include

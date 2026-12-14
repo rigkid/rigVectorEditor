@@ -29,8 +29,8 @@ float polyArea(const std::vector<glm::vec2>& poly) {
 	}
 	double a = 0.0;
 	for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
-		a += static_cast<double>(poly[j].x) * poly[i].y -
-			 static_cast<double>(poly[i].x) * poly[j].y;
+		a +=
+			static_cast<double>(poly[j].x) * poly[i].y - static_cast<double>(poly[i].x) * poly[j].y;
 	}
 	return static_cast<float>(std::abs(a) * 0.5);
 }
@@ -48,16 +48,15 @@ float bagArea(const rigkit::ecs::CPaths& bag) {
 } // namespace
 
 int main() {
-	using rigkit::pathEdit::JoinStyle;
 	using rigkit::pathEdit::applyPathOffset;
 	using rigkit::pathEdit::insetPolygons;
+	using rigkit::pathEdit::JoinStyle;
 
 	{
 		// 40 x 30 rect outset 2 mm → ~44 x 34, area ~1496.
 		rigkit::ecs::CPaths bag;
 		appendRect(bag, 0.f, 0.f, 40.f, 30.f);
-		const auto written =
-			applyPathOffset(bag, {0}, 2.f, JoinStyle::Miter, 2.f, 0.25f, false);
+		const auto written = applyPathOffset(bag, {0}, 2.f, JoinStyle::Miter, 2.f, 0.25f, false);
 		if (written.size() != 1 || bag.paths.size() != 1) {
 			std::printf("path_offset_smoke FAIL outset count %zu written %zu\n", bag.paths.size(),
 						written.size());
@@ -73,8 +72,7 @@ int main() {
 	{
 		rigkit::ecs::CPaths bag;
 		appendRect(bag, 0.f, 0.f, 40.f, 30.f);
-		const auto written =
-			applyPathOffset(bag, {0}, -2.f, JoinStyle::Miter, 2.f, 0.25f, false);
+		const auto written = applyPathOffset(bag, {0}, -2.f, JoinStyle::Miter, 2.f, 0.25f, false);
 		if (written.size() != 1 || bag.paths.size() != 1) {
 			std::printf("path_offset_smoke FAIL inset count\n");
 			return 1;
@@ -89,8 +87,7 @@ int main() {
 	{
 		rigkit::ecs::CPaths bag;
 		appendRect(bag, 0.f, 0.f, 40.f, 30.f);
-		const auto written =
-			applyPathOffset(bag, {0}, 2.f, JoinStyle::Round, 2.f, 0.25f, true);
+		const auto written = applyPathOffset(bag, {0}, 2.f, JoinStyle::Round, 2.f, 0.25f, true);
 		if (written.size() != 1 || bag.paths.size() != 2) {
 			std::printf("path_offset_smoke FAIL keep original %zu\n", bag.paths.size());
 			return 1;
@@ -143,8 +140,8 @@ int main() {
 		// far fewer commands than the Clipper polyline.
 		rigkit::ecs::CPaths bag;
 		appendRect(bag, 0.f, 0.f, 40.f, 30.f);
-		const auto rings = rigkit::pathEdit::offsetPathRings(
-			bag.paths[0], false, 3.f, JoinStyle::Round, 2.f, 0.12f);
+		const auto rings = rigkit::pathEdit::offsetPathRings(bag.paths[0], false, 3.f,
+															 JoinStyle::Round, 2.f, 0.12f);
 		size_t polyPts = 0;
 		for (const auto& r : rings) {
 			polyPts += r.size();

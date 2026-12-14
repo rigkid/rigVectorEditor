@@ -29,8 +29,8 @@ float polyArea(const std::vector<glm::vec2>& poly) {
 	}
 	double a = 0.0;
 	for (size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
-		a += static_cast<double>(poly[j].x) * poly[i].y -
-			 static_cast<double>(poly[i].x) * poly[j].y;
+		a +=
+			static_cast<double>(poly[j].x) * poly[i].y - static_cast<double>(poly[i].x) * poly[j].y;
 	}
 	return static_cast<float>(std::abs(a) * 0.5);
 }

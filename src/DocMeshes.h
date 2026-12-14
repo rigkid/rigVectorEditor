@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "ecs/MEcs.h"
 #include "ParsedPathDoc.h"
+#include "ecs/MEcs.h"
 
 namespace rigkit {
 namespace pathEdit {

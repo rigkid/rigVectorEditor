@@ -1,16 +1,18 @@
 #include "app.h"
 
-#include "core/pack/MPack.h"
+#include <spdlog/spdlog.h>
+
 #include "core/RigKitEngine.h"
+#include "core/pack/MPack.h"
+#include "packs/rigComponent/src/PathFlatten.h"
 #include "packs/rigComponent/src/rig.h"
 #include "packs/rigComponent/src/rigComponent.h"
 #include "packs/rigImGui/src/ImGuiPanel.h"
-#include "packs/rigImGui/src/Mui.h"
 #include "packs/rigImGui/src/MWindow.h"
+#include "packs/rigImGui/src/Mui.h"
 #include "packs/rigImGui/src/rigImGui.h"
 #include "packs/rigPlotComponent/src/CPaths.h"
 #include "packs/rigPlotComponent/src/ParsedPathDoc.h"
-#include "packs/rigPlotComponent/src/PathFlatten.h"
 #include "packs/rigPlotComponent/src/rigPlotComponent.h"
 #include "packs/rigSystems/src/rigSystems.h"
 #include "packs/rigVectorEditor/src/PathEditOps.h"
@@ -18,8 +20,8 @@
 
 namespace {
 void presentBag(rigkit::MEcs& ecs, const rigkit::ecs::CPaths& bag, const char* name,
-				 float scale = 2.5f, float ox = 40.f, float oy = 40.f, float r = 0.25f,
-				 float g = 0.75f, float b = 0.95f) {
+				float scale = 2.5f, float ox = 40.f, float oy = 40.f, float r = 0.25f,
+				float g = 0.75f, float b = 0.95f) {
 	std::vector<glm::vec3> positions;
 	std::vector<uint32_t> indices;
 	for (const auto& path : bag.paths) {
@@ -59,11 +61,12 @@ class VectorPanel : public rigkit::ImGuiPanel {
   public:
 	VectorPanel(rigkit::ecs::CPaths* bag, float* nudge)
 		: ImGuiPanel("Vector Edit"), m_bag(bag), m_nudge(nudge) {}
+
   protected:
 	void renderContents() override {
 		ImGui::SliderFloat("Nudge X", m_nudge, -5.f, 5.f);
 		if (ImGui::Button("Apply nudge") && m_bag && !m_bag->paths.empty()) {
-			rigkit::pathEdit::translatePath(*m_bag, 0, { *m_nudge, 0.f });
+			rigkit::pathEdit::translatePath(*m_bag, 0, {*m_nudge, 0.f});
 		}
 	}
 	rigkit::ecs::CPaths* m_bag = nullptr;

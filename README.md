@@ -43,8 +43,8 @@ Live text component, font catalog, SVG `<text>` import, curve-fit after boolean,
 
 ```bash
 cmake -S examples/vector -B examples/vector/build
-cmake --build examples/vector/build --target vector
-./examples/vector/build/bin/vector/vector
+cmake --build examples/vector/build --target example-vector
+./examples/vector/build/bin/example-vector
 ```
 
 ## Style

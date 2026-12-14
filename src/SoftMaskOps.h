@@ -1,7 +1,7 @@
 #pragma once
 
-#include <cstdint>
 #include <glm/glm.hpp>
+#include <cstdint>
 #include <vector>
 
 #include "CCompositePass.h"
@@ -19,7 +19,7 @@ bool pointInPolygon(const glm::vec2& p, const std::vector<glm::vec2>& poly);
  * @return Filtered polyline (may be empty); consecutive kept samples.
  */
 std::vector<glm::vec2> filterPolylineByMask(const std::vector<glm::vec2>& content,
-										   const std::vector<glm::vec2>& maskPoly, bool invert);
+											const std::vector<glm::vec2>& maskPoly, bool invert);
 
 /**
  * @brief Fraction of content samples inside the mask (0..1) after invert.

@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <vector>
 
-#include "ecs/MEcs.h"
 #include "CPath.h"
 #include "CPathEditSelection.h"
 #include "CPaths.h"
@@ -19,6 +18,7 @@
 #include "CToolPaint.h"
 #include "PathBounds.h"
 #include "PathEditOps.h"
+#include "ecs/MEcs.h"
 
 namespace rigkit {
 namespace artboards {

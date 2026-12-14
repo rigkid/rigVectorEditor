@@ -1,7 +1,7 @@
 #pragma once
 
-#include <vector>
 #include <glm/glm.hpp>
+#include <vector>
 
 #include "CPaths.h"
 
@@ -9,11 +9,7 @@ namespace rigkit {
 namespace pathEdit {
 
 /** @brief Corner join when offsetting closed rings (Clipper2 underneath). */
-enum class JoinStyle : int {
-	Round = 0,
-	Miter = 1,
-	Bevel = 2
-};
+enum class JoinStyle : int { Round = 0, Miter = 1, Bevel = 2 };
 
 /**
  * @brief Inset closed rings by @p deltaMm (positive = inward), Clipper2 underneath.
@@ -32,8 +28,7 @@ enum class JoinStyle : int {
  * @return Offset rings; outer boundaries and holes as separate closed polygons.
  */
 std::vector<std::vector<glm::vec2>> insetPolygons(const std::vector<std::vector<glm::vec2>>& rings,
-												  float deltaMm, bool evenOdd,
-												  float arcTolMm = 0.f,
+												  float deltaMm, bool evenOdd, float arcTolMm = 0.f,
 												  JoinStyle join = JoinStyle::Round,
 												  float miterLimit = 2.f);
 

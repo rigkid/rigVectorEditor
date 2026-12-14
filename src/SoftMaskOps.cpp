@@ -25,7 +25,7 @@ bool pointInPolygon(const glm::vec2& p, const std::vector<glm::vec2>& poly) {
 }
 
 std::vector<glm::vec2> filterPolylineByMask(const std::vector<glm::vec2>& content,
-										   const std::vector<glm::vec2>& maskPoly, bool invert) {
+											const std::vector<glm::vec2>& maskPoly, bool invert) {
 	std::vector<glm::vec2> out;
 	if (content.size() < 2 || maskPoly.size() < 3) {
 		return invert ? content : out;
@@ -70,8 +70,7 @@ bool resolveLayerMask(const ecs::CCompositePass& pass, const ecs::CPaths& bag,
 	if (pass.maskSource != static_cast<int>(ecs::CompositeMaskSource::PathIndex)) {
 		return false;
 	}
-	if (pass.maskPathIndex < 0 ||
-		pass.maskPathIndex >= static_cast<int>(bag.paths.size())) {
+	if (pass.maskPathIndex < 0 || pass.maskPathIndex >= static_cast<int>(bag.paths.size())) {
 		return false;
 	}
 	outMask = path::flattenPath(bag.paths[static_cast<size_t>(pass.maskPathIndex)], flattenTolMm);
@@ -92,14 +91,10 @@ int appendFilledCircle(ecs::CPaths& bag, const glm::vec2& center, float radiusMm
 	using Cmd = ecs::CPath::Cmd;
 	ecs::CPath path;
 	path.commands.push_back({Cmd::MoveTo, {cx + r, cy}, {}, {}});
-	path.commands.push_back(
-		{Cmd::CubicTo, {cx, cy + r}, {cx + r, cy + ky}, {cx + kx, cy + r}});
-	path.commands.push_back(
-		{Cmd::CubicTo, {cx - r, cy}, {cx - kx, cy + r}, {cx - r, cy + ky}});
-	path.commands.push_back(
-		{Cmd::CubicTo, {cx, cy - r}, {cx - r, cy - ky}, {cx - kx, cy - r}});
-	path.commands.push_back(
-		{Cmd::CubicTo, {cx + r, cy}, {cx + kx, cy - r}, {cx + r, cy - ky}});
+	path.commands.push_back({Cmd::CubicTo, {cx, cy + r}, {cx + r, cy + ky}, {cx + kx, cy + r}});
+	path.commands.push_back({Cmd::CubicTo, {cx - r, cy}, {cx - kx, cy + r}, {cx - r, cy + ky}});
+	path.commands.push_back({Cmd::CubicTo, {cx, cy - r}, {cx - r, cy - ky}, {cx - kx, cy - r}});
+	path.commands.push_back({Cmd::CubicTo, {cx + r, cy}, {cx + kx, cy - r}, {cx + r, cy - ky}});
 	path.commands.push_back({Cmd::Close, {}, {}, {}});
 	const int idx = static_cast<int>(bag.paths.size());
 	bag.paths.push_back(std::move(path));

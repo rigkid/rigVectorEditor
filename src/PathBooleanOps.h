@@ -15,13 +15,13 @@ enum class PathBooleanOp : int {
 	Unite = 0,
 	MinusFront = 1, ///< First selected minus the rest
 	Intersect = 2,
-	Exclude = 3,	///< Xor
-	MinusBack = 4,	///< Last selected minus the rest
-	Divide = 5,		///< All subdivided closed pieces from mutual cuts
-	Trim = 6,		///< Drop pieces hidden under more-front selection peers
-	Merge = 7,		///< Trim, then unite remaining pieces
-	Crop = 8,		///< Keep pieces of lower paths inside the topmost (last)
-	Outline = 9		///< Non-overlapping faces of the arrangement
+	Exclude = 3,   ///< Xor
+	MinusBack = 4, ///< Last selected minus the rest
+	Divide = 5,	   ///< All subdivided closed pieces from mutual cuts
+	Trim = 6,	   ///< Drop pieces hidden under more-front selection peers
+	Merge = 7,	   ///< Trim, then unite remaining pieces
+	Crop = 8,	   ///< Keep pieces of lower paths inside the topmost (last)
+	Outline = 9	   ///< Non-overlapping faces of the arrangement
 };
 
 /**
